@@ -24,8 +24,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pcoSecret:      '',
   serviceTypeId:  '22562',
   receivers:      [],
-  monitor1RfKeys: ['RF1','RF2','RF3','RF4','RF5','RF6'],
-  monitor2RfKeys: ['RF7','RF8','RF9','RF10','RF11','RF12'],
+  monitor1RfKeys: ['RF1','RF2','RF3','RF4','RF5','RF6','RF7','RF8'],
+  monitor2RfKeys: ['RF9','RF10','RF11','RF12','RF13','RF14','RF15','RF16'],
 };
 
 const SETTINGS_PATH = path.join(process.cwd(), 'src', 'data', 'settings.json');

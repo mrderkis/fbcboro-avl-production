@@ -22,10 +22,14 @@ interface Props {
 // ─── Server Component ─────────────────────────────────────────────────────────
 
 export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
-  // ── Read settings for receiver → RF mapping ──────────────────────────────────
+  // ── Build IP → RF map (env var takes precedence over settings, matching micboard logic) ──
   const settings = await readSettings();
+  const receiverIps =
+    process.env.RECEIVER_IPS ?? settings.receivers.map(r => r.ip).join(',');
+  const ipList = (receiverIps || '').split(',').map(s => s.trim()).filter(Boolean);
+
   const ipChannelToRf: Record<string, string> = {};
-  settings.receivers.forEach(({ ip }, idx) => {
+  ipList.forEach((ip, idx) => {
     const base = idx * 2 + 1;
     ipChannelToRf[`${ip}:1`] = `RF${base}`;
     ipChannelToRf[`${ip}:2`] = `RF${base + 1}`;

@@ -517,6 +517,91 @@ export function StagePlotCanvas({
                   </div>
                 )}
 
+                {/* Mute status dot — green = live, red = muted */}
+                {rfKey && (
+                  <div
+                    style={{
+                      position:        'absolute',
+                      top:              6,
+                      right:            6,
+                      width:            10,
+                      height:           10,
+                      borderRadius:    '50%',
+                      backgroundColor: isMuted ? 'rgba(220,38,38,0.95)' : 'rgba(34,197,94,0.95)',
+                      border:          '1.5px solid rgba(0,0,0,0.35)',
+                      pointerEvents:   'none',
+                      zIndex:           30,
+                    }}
+                  />
+                )}
+
+                {/* Battery — 4-segment vertical bar chart (left of puck) */}
+                {battery !== null && (
+                  <div
+                    style={{
+                      position:      'absolute',
+                      left:          -14,
+                      top:           '50%',
+                      transform:     'translateY(-50%)',
+                      display:       'flex',
+                      flexDirection: 'column-reverse',
+                      gap:            2,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {([0, 25, 50, 75] as const).map((threshold, seg) => {
+                      const filled = battery > threshold;
+                      const color  = battery < 15 ? 'rgba(220,38,38,0.9)'
+                                   : battery < 40 ? 'rgba(245,158,11,0.9)'
+                                   : 'rgba(34,197,94,0.9)';
+                      return (
+                        <div
+                          key={seg}
+                          style={{
+                            width:           6,
+                            height:          8,
+                            borderRadius:    1,
+                            backgroundColor: filled ? color : 'rgba(255,255,255,0.14)',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Signal — 3-segment staircase bars (right of puck) */}
+                {signal !== null && (
+                  <div
+                    style={{
+                      position:   'absolute',
+                      right:      -22,
+                      bottom:      8,
+                      display:    'flex',
+                      alignItems: 'flex-end',
+                      gap:         2,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {([8, 14, 20] as const).map((h, seg) => {
+                      const filled = signal > seg * 34;
+                      const color  = signal >= 67 ? 'rgba(34,197,94,0.9)'
+                                   : signal >= 34 ? 'rgba(245,158,11,0.9)'
+                                   : 'rgba(220,38,38,0.9)';
+                      return (
+                        <div
+                          key={seg}
+                          style={{
+                            width:           5,
+                            height:          h,
+                            borderRadius:    1,
+                            backgroundColor: filled ? color : 'rgba(255,255,255,0.14)',
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Hardware name tooltip on hover */}
                 {isHovered && hwName && (
                   <div

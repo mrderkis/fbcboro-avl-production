@@ -58,27 +58,40 @@ export default async function MicboardPage() {
 
   const hwNames = pool.hardwareNames ?? {};
 
-  // 5. Build Initial Card States
-  // FIXED: hardwareName replaces txName to match the CardState interface
+  // 5. Build IP→RF map first, then invert for control coordinates
+  const ipChannelToRf = buildIpChannelMap(ipList);
+
+  const rfToIpCh: Record<string, { ip: string; ch: 1 | 2 }> = {};
+  for (const [key, rfKey] of Object.entries(ipChannelToRf)) {
+    const colonIdx = key.lastIndexOf(':');
+    rfToIpCh[rfKey] = {
+      ip: key.slice(0, colonIdx),
+      ch: key.slice(colonIdx + 1) === '1' ? 1 : 2,
+    };
+  }
+
+  // 6. Build Initial Card States
   const initialCards: CardState[] = RF_KEYS.map(rfKey => {
     const assignment = rfAssignments.get(rfKey);
+    const ipCh = rfToIpCh[rfKey];
     return {
       rfKey,
       name:          assignment?.name     ?? '',
       position:      assignment?.position ?? '',
-      hardwareName:  hwNames[rfKey]       ?? '', // Syncing with SSC hardware data
+      hardwareName:  hwNames[rfKey]       ?? '',
       battery:       null,
       mute:          null,
       signal:        null,
       txConnected:   true,
       activeAntenna: null,
+      receiverIp:    ipCh?.ip ?? null,
+      receiverCh:    ipCh?.ch ?? null,
     };
   });
 
-  const ipChannelToRf = buildIpChannelMap(ipList);
-
   return (
     <MicboardClient
+      variant="grid"
       initialCards={initialCards}
       ipChannelToRf={ipChannelToRf}
       planTitle={pool.planTitle ?? ''}

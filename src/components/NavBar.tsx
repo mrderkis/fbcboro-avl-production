@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 const NAV_LINKS = [
   { href: '/micboard',   label: 'MICBOARD'   },
   { href: '/stage-plot', label: 'STAGE PLOT' },
+  { href: '/mic-check',  label: 'MIC CHECK'  },
   { href: '/admin',      label: 'ADMIN'      },
 ];
 
@@ -32,6 +33,8 @@ export function NavBar() {
 
   // Avoid flash of wrong state before localStorage is read
   if (!mounted) return null;
+  // Monitor TV routes and mic-check overlay are chrome-free
+  if (pathname.startsWith('/monitor') || pathname.startsWith('/mic-check')) return null;
 
   if (productionMode) {
     return (

@@ -14,6 +14,15 @@ import { createServer } from 'http';
 import next from 'next';
 import { Server as SocketServer } from 'socket.io';
 import { receiverManager } from './src/lib/ssc';
+import { syncPCOToDataPool } from './src/lib/pco';
+
+const PCO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+function runPcoSync(label: string): void {
+  syncPCOToDataPool()
+    .then(() => console.log(`[PCO] ${label} sync complete`))
+    .catch((err: unknown) => console.error(`[PCO] ${label} sync failed:`, err instanceof Error ? err.message : err));
+}
 
 const dev  = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT ?? '3000', 10);
@@ -66,6 +75,10 @@ app.prepare().then(() => {
   } else {
     console.warn('[SSC] RECEIVER_IPS not set — hardware monitoring disabled.');
   }
+
+  // ── PCO auto-sync: immediate on startup, then every 5 minutes ──
+  runPcoSync('startup');
+  setInterval(() => runPcoSync('scheduled'), PCO_SYNC_INTERVAL_MS);
 
   // ── Graceful shutdown ──
   const shutdown = () => {
