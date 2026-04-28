@@ -1,0 +1,123 @@
+import { readFile } from 'fs/promises';
+import path from 'path';
+import type { DataPool } from '@/lib/pco';
+import { readSettings } from '@/lib/settings';
+import { StagePlotCanvas, type StageMember } from './StagePlotCanvas';
+
+// ─── Paths ────────────────────────────────────────────────────────────────────
+
+const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+
+// ─── Props ────────────────────────────────────────────────────────────────────
+
+interface Props {
+  /**
+   * Path to the stage background image in /public.
+   * Put your stage photo at /public/stage-bg.jpg (or pass a different path).
+   * If the image is missing the stage renders with a dark gradient background.
+   */
+  stageImage?: string;
+}
+
+// ─── Server Component ─────────────────────────────────────────────────────────
+
+export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
+  // ── Read settings for receiver → RF mapping ──────────────────────────────────
+  const settings = await readSettings();
+  const ipChannelToRf: Record<string, string> = {};
+  settings.receivers.forEach(({ ip }, idx) => {
+    const base = idx * 2 + 1;
+    ipChannelToRf[`${ip}:1`] = `RF${base}`;
+    ipChannelToRf[`${ip}:2`] = `RF${base + 1}`;
+  });
+
+  // ── Read data-pool.json (written by syncPCOToDataPool in pco.ts) ────────────
+  let members: StageMember[] = [];
+  let planTitle = '';
+  let planDate  = '';
+
+  try {
+    const raw    = await readFile(DATA_POOL_PATH, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<DataPool>;
+
+    const hasData =
+      (Array.isArray(parsed.vocalists) && parsed.vocalists.length > 0) ||
+      (Array.isArray(parsed.band)      && parsed.band.length      > 0);
+
+    if (hasData) {
+      planTitle = parsed.planTitle ?? '';
+      planDate  = parsed.planDate  ?? '';
+
+      const toMember = (m: { id: string; name: string; position: string; micAssignment: string | null }, team: 'Vocalists' | 'Band') => ({
+        id:            m.id,
+        name:          m.name,
+        position:      m.position,
+        team,
+        micAssignment: m.micAssignment || null,
+      });
+
+      members = [
+        ...(parsed.vocalists ?? []).map(m => toMember(m, 'Vocalists')),
+        ...(parsed.band      ?? []).map(m => toMember(m, 'Band')),
+      ];
+    }
+  } catch {
+    // data-pool.json missing, malformed, or empty ({}) — show the waiting state.
+  }
+
+  // ── Fallback: PCO sync hasn't run yet, or no vocalists have RF assignments ──
+  if (members.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center w-full min-h-[360px] bg-zinc-900 rounded-2xl border border-zinc-800">
+        <div className="text-center p-10">
+          {/* Mic icon */}
+          <div className="w-16 h-16 mx-auto mb-5 rounded-full bg-zinc-800 flex items-center justify-center">
+            <svg
+              className="w-8 h-8 text-zinc-500"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"
+              />
+            </svg>
+          </div>
+
+          <h2 className="text-white text-xl font-semibold tracking-tight">
+            Waiting for Data
+          </h2>
+          <p className="text-zinc-400 text-sm mt-2 max-w-xs mx-auto leading-relaxed">
+            Run a PCO sync to populate the stage plot. Vocalists and band
+            members appear here once Planning Center data is available.
+          </p>
+
+          {/* Hint strip */}
+          <div className="mt-6 flex items-center justify-center gap-2 text-xs text-zinc-600 font-mono">
+            <span className="bg-zinc-800 px-2.5 py-1 rounded">
+              syncPCOToDataPool()
+            </span>
+            <span>→</span>
+            <span className="bg-zinc-800 px-2.5 py-1 rounded">
+              data-pool.json
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Full stage canvas ────────────────────────────────────────────────────────
+  return (
+    <StagePlotCanvas
+      members={members}
+      stageImage={stageImage}
+      planTitle={planTitle}
+      planDate={planDate}
+      ipChannelToRf={ipChannelToRf}
+    />
+  );
+}

@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Production Hub Data & Secrets
+src/data/*.json
+!.gitkeep

@@ -1,0 +1,359 @@
+import { writeFile } from 'fs/promises';
+import path from 'path';
+
+// ─── PCO API Response Types ───────────────────────────────────────────────────
+
+interface PcoTeamMemberAttributes {
+  name: string;
+  status: string;
+  notes: string | null;
+  team_position_name: string | null;
+  scheduled_notes: string | null;
+}
+
+interface PcoRelationshipData {
+  data: { id: string; type: string } | null;
+}
+
+interface PcoTeamMemberResource {
+  id: string;
+  type: 'TeamMember';
+  attributes: PcoTeamMemberAttributes;
+  relationships: {
+    team: PcoRelationshipData;
+    person: PcoRelationshipData;
+  };
+}
+
+interface PcoTeamResource {
+  id: string;
+  type: 'Team';
+  attributes: { name: string };
+}
+
+type PcoIncluded = PcoTeamResource | { id: string; type: string; attributes: Record<string, string> };
+
+interface PcoTeamMembersResponse {
+  data: PcoTeamMemberResource[];
+  included: PcoIncluded[];
+  meta: { total_count: number };
+  links?: { next?: string | null };
+}
+
+interface PcoPlanAttributes {
+  title: string | null;
+  sort_date: string | null;
+  dates: string | null;
+  series_title: string | null;
+}
+
+interface PcoPlanResource {
+  id: string;
+  type: 'Plan';
+  attributes: PcoPlanAttributes;
+}
+
+interface PcoPlansResponse {
+  data: PcoPlanResource[];
+}
+
+// ─── Data Pool Types ──────────────────────────────────────────────────────────
+
+export interface DataPoolMember {
+  id: string;
+  name: string;
+  team: 'Vocalists' | 'Band';
+  position: string;
+  micAssignment: string | null;
+  status: string;
+}
+
+export interface DataPool {
+  planId: string;
+  planTitle: string;
+  planDate: string;
+  lastSynced: string;
+  vocalists: DataPoolMember[];
+  band: DataPoolMember[];
+}
+
+// ─── Global In-Memory Cache ───────────────────────────────────────────────────
+
+interface PcoCacheStore {
+  data: DataPool | null;
+  expiresAt: number;
+  lock: Promise<DataPool> | null;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __PCO_CACHE__: PcoCacheStore | undefined;
+}
+
+function getCache(): PcoCacheStore {
+  if (!globalThis.__PCO_CACHE__) {
+    globalThis.__PCO_CACHE__ = { data: null, expiresAt: 0, lock: null };
+  }
+  return globalThis.__PCO_CACHE__;
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const PCO_BASE = 'https://api.planningcenteronline.com/services/v2';
+const SERVICE_TYPE_ID = '22562';
+const VOCALIST_TEAM_ID = '6390329';
+const BAND_TEAM_ID = '2464005';
+const CACHE_TTL_MS = 60_000;
+const MAX_RETRIES = 6;
+const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function getCredentials(): Promise<string> {
+  // Env vars take precedence (CI / .env.local)
+  const appId  = process.env.PCO_APP_ID;
+  const secret = process.env.PCO_SECRET;
+  if (appId && secret) return Buffer.from(`${appId}:${secret}`).toString('base64');
+
+  // Fall back to settings.json (configured via Admin UI)
+  const { readSettings } = await import('./settings');
+  const s = await readSettings();
+  if (s.pcoAppId && s.pcoSecret) return Buffer.from(`${s.pcoAppId}:${s.pcoSecret}`).toString('base64');
+
+  throw new Error(
+    'PCO credentials not configured — set PCO_APP_ID & PCO_SECRET env vars or add them in Admin settings.'
+  );
+}
+
+// ─── PCO Fetch with Exponential Backoff ───────────────────────────────────────
+// Handles: 429 rate limit (20 req/min), ENOTFOUND, UND_ERR_CONNECT_TIMEOUT
+
+async function pcoFetch<T>(endpoint: string, attempt = 0): Promise<T> {
+  const credentials = await getCredentials();
+  const url = endpoint.startsWith('http') ? endpoint : `${PCO_BASE}${endpoint}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: {
+        Authorization: `Basic ${credentials}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isNetworkError =
+      msg.includes('ENOTFOUND') ||
+      msg.includes('UND_ERR_CONNECT_TIMEOUT') ||
+      msg.includes('ECONNREFUSED') ||
+      msg.includes('fetch failed');
+
+    if (isNetworkError && attempt < MAX_RETRIES) {
+      const delay = Math.min(1000 * 2 ** attempt, 30_000);
+      await sleep(delay);
+      return pcoFetch<T>(endpoint, attempt + 1);
+    }
+    throw err;
+  }
+
+  // Rate limited — PCO allows 20 requests/minute
+  if (response.status === 429) {
+    if (attempt >= MAX_RETRIES) {
+      throw new Error('PCO rate limit exceeded after max retries');
+    }
+    const retryAfter = response.headers.get('Retry-After');
+    const delay = retryAfter
+      ? parseInt(retryAfter, 10) * 1000
+      : Math.min(3_000 * 2 ** attempt, 60_000);
+    await sleep(delay);
+    return pcoFetch<T>(endpoint, attempt + 1);
+  }
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`PCO API ${response.status} on ${url}: ${body}`);
+  }
+
+  return response.json() as Promise<T>;
+}
+
+// ─── RF Assignment Extraction ─────────────────────────────────────────────────
+// Scans notes, scheduled_notes, and position names for labels like RF1–RF12
+
+const RF_PATTERN = /\bRF\s*(\d{1,2})\b/i;
+
+function extractRFAssignment(...fields: (string | null | undefined)[]): string | null {
+  for (const field of fields) {
+    if (!field) continue;
+    const match = RF_PATTERN.exec(field);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num >= 1 && num <= 12) return `RF${num}`;
+    }
+  }
+  return null;
+}
+
+// ─── Core Fetch Logic ─────────────────────────────────────────────────────────
+
+async function buildDataPool(): Promise<DataPool> {
+  // Service type ID: settings > env var > compile-time constant
+  const { readSettings } = await import('./settings');
+  const s = await readSettings();
+  const serviceTypeId = s.serviceTypeId || process.env.PCO_SERVICE_TYPE_ID || SERVICE_TYPE_ID;
+
+  // Step 1: Get the next upcoming plan
+  const plansResp = await pcoFetch<PcoPlansResponse>(
+    `/service_types/${serviceTypeId}/plans?filter=future&per_page=1&order=sort_date`
+  );
+
+  const plan = plansResp.data[0];
+  if (!plan) throw new Error('No future plans found in Planning Center');
+
+  const planId = plan.id;
+  const planTitle = plan.attributes.title ?? plan.attributes.series_title ?? 'Untitled';
+  const planDate = plan.attributes.sort_date ?? plan.attributes.dates ?? '';
+
+  // Step 2: Paginate through all non-declined team members, include team relationship
+  const allMembers: PcoTeamMemberResource[] = [];
+  const teamNames = new Map<string, string>();
+
+  let nextEndpoint: string | null =
+    `/plans/${planId}/team_members?include=team&filter=not_declined&per_page=100`;
+
+  while (nextEndpoint) {
+    const resp: PcoTeamMembersResponse = await pcoFetch<PcoTeamMembersResponse>(nextEndpoint);
+
+    for (const item of resp.included) {
+      if (item.type === 'Team') {
+        teamNames.set(item.id, (item as PcoTeamResource).attributes.name);
+      }
+    }
+
+    allMembers.push(...resp.data);
+
+    // Sequential pagination — avoids opening many TCP sockets simultaneously
+    nextEndpoint =
+      resp.links?.next
+        ? resp.links.next.replace(PCO_BASE, '')
+        : null;
+  }
+
+  // Step 3: Filter to Vocalists and Band only, map to DataPoolMember
+  const vocalists: DataPoolMember[] = [];
+  const band: DataPoolMember[] = [];
+
+  for (const member of allMembers) {
+    const teamId = member.relationships.team.data?.id;
+    if (!teamId) continue;
+    if (teamId !== VOCALIST_TEAM_ID && teamId !== BAND_TEAM_ID) continue;
+
+    const team: 'Vocalists' | 'Band' =
+      teamId === VOCALIST_TEAM_ID ? 'Vocalists' : 'Band';
+
+    // RF assignment: check notes, scheduled_notes, and position name in order
+    const micAssignment = extractRFAssignment(
+      member.attributes.notes,
+      member.attributes.scheduled_notes,
+      member.attributes.team_position_name
+    );
+
+    const mapped: DataPoolMember = {
+      id: member.id,
+      name: member.attributes.name,
+      team,
+      position: member.attributes.team_position_name ?? '',
+      micAssignment,
+      status: member.attributes.status,
+    };
+
+    if (teamId === VOCALIST_TEAM_ID) {
+      vocalists.push(mapped);
+    } else {
+      band.push(mapped);
+    }
+  }
+
+  const byPosition = (a: DataPoolMember, b: DataPoolMember): number =>
+    a.position.localeCompare(b.position);
+
+  vocalists.sort(byPosition);
+  band.sort(byPosition);
+
+  return {
+    planId,
+    planTitle,
+    planDate,
+    lastSynced: new Date().toISOString(),
+    vocalists,
+    band,
+  };
+}
+
+// ─── Public API ───────────────────────────────────────────────────────────────
+
+/**
+ * Invalidate the in-memory PCO cache — call after updating credentials in
+ * settings so the next sync picks up the new auth without a server restart.
+ */
+export function clearPcoCache(): void {
+  const cache = getCache();
+  cache.data      = null;
+  cache.expiresAt = 0;
+  cache.lock      = null;
+}
+
+/**
+ * Fetch the next future PCO plan and map Vocalists and Band members.
+ *
+ * Uses a global in-memory cache (60 s TTL) with a Promise-based lock so that
+ * if the cache is cold, only one outbound request is made while all other
+ * callers wait on the same Promise — preventing cache stampedes.
+ */
+export async function fetchPCOPlan(): Promise<DataPool> {
+  const cache = getCache();
+  const now = Date.now();
+
+  if (cache.data && now < cache.expiresAt) {
+    return cache.data;
+  }
+
+  if (cache.lock) {
+    return cache.lock;
+  }
+
+  cache.lock = buildDataPool()
+    .then((data) => {
+      cache.data = data;
+      cache.expiresAt = Date.now() + CACHE_TTL_MS;
+      cache.lock = null;
+      return data;
+    })
+    .catch((err: unknown) => {
+      cache.lock = null;
+      throw err;
+    });
+
+  return cache.lock;
+}
+
+/**
+ * Persist a DataPool snapshot to src/data/data-pool.json.
+ */
+export async function writeDataPool(data: DataPool): Promise<void> {
+  await writeFile(DATA_POOL_PATH, JSON.stringify(data, null, 2), 'utf-8');
+}
+
+/**
+ * Fetch from PCO and immediately write the result to data-pool.json.
+ */
+export async function syncPCOToDataPool(): Promise<DataPool> {
+  const data = await fetchPCOPlan();
+  await writeDataPool(data);
+  return data;
+}
