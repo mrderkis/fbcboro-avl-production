@@ -29,10 +29,12 @@ interface ChannelState {
   mute: boolean | null;        // effective: rxMute OR txMute (null = no data yet)
   rxMute: boolean | null;      // /rx{ch}/mute  — we control this
   txMute: boolean | null;      // /mates/tx{ch}/mute — TX hardware button (read-only)
-  signal: number | null;       // 0-100 %
+  signal: number | null;       // /m/rx{ch}/rsqi — 0-100 %
+  af: number | null;           // /m/rx{ch}/af   — audio frequency level 0-100 %
   txConnected: boolean;
   txName: string | null;       // /rx{ch}/name — writable channel label (primary hw ID)
   activeAntenna: 'A' | 'B' | null;
+  batteryLifetime: number | null; // /mates/tx{ch}/battery/lifetime — minutes remaining
 }
 
 export interface ReceiverState {
@@ -47,9 +49,11 @@ export interface ChannelUpdate {
   battery: number | null;
   mute: boolean | null;
   signal: number | null;
+  af: number | null;
   txConnected: boolean;
   txName: string | null;
   activeAntenna: 'A' | 'B' | null;
+  batteryLifetime: number | null;
 }
 
 export interface LowBatteryWarning {
@@ -121,12 +125,12 @@ function buildSubscribeMsg(): Buffer {
             rx1: { name: null, mute: null },
             rx2: { name: null, mute: null },
             m: {
-              rx1: { rsqi: null, divi: null },
-              rx2: { rsqi: null, divi: null },
+              rx1: { rsqi: null, divi: null, af: null },
+              rx2: { rsqi: null, divi: null, af: null },
             },
             mates: {
-              tx1: { battery: { gauge: null }, name: null, mute: null },
-              tx2: { battery: { gauge: null }, name: null, mute: null },
+              tx1: { battery: { gauge: null, lifetime: null }, name: null, mute: null },
+              tx2: { battery: { gauge: null, lifetime: null }, name: null, mute: null },
             },
           },
         ],
@@ -155,7 +159,8 @@ class ReceiverManager {
   private connectToReceiver(ip: string): void {
     const blank: ChannelState = {
       battery: null, mute: null, rxMute: null, txMute: null,
-      signal: null, txConnected: true, txName: null, activeAntenna: null,
+      signal: null, af: null, txConnected: true, txName: null,
+      activeAntenna: null, batteryLifetime: null,
     };
     this.state.set(ip, {
       ip,
@@ -308,6 +313,12 @@ class ReceiverManager {
       cs.signal = rsqiRaw; changed = true;
     }
 
+    // /m/rx{ch}/af — audio frequency level 0-100 %
+    const afRaw = mRxObj['af'];
+    if (typeof afRaw === 'number' && cs.af !== afRaw) {
+      cs.af = afRaw; changed = true;
+    }
+
     // /m/rx{ch}/divi — active antenna: 0=none, 1=A, 2=B
     const diviRaw = mRxObj['divi'];
     if (typeof diviRaw === 'number') {
@@ -322,7 +333,7 @@ class ReceiverManager {
     const cs = this.state.get(ip)!.channels[ch];
     let changed = false;
 
-    // /mates/tx{ch}/battery/gauge — TX charge 0-100 %
+    // /mates/tx{ch}/battery/gauge + /lifetime — TX charge 0-100 % and minutes remaining
     const battNode = txObj['battery'];
     if (battNode && typeof battNode === 'object' && !Array.isArray(battNode)) {
       const gauge = (battNode as SSCObject)['gauge'];
@@ -334,6 +345,10 @@ class ReceiverManager {
           changed = true;
           if (gauge <= LOW_BATTERY_THRESHOLD) this.onLowBattery(ip, ch, gauge);
         }
+      }
+      const lifetime = (battNode as SSCObject)['lifetime'];
+      if (typeof lifetime === 'number' && cs.batteryLifetime !== lifetime) {
+        cs.batteryLifetime = lifetime; changed = true;
       }
     }
 
@@ -353,14 +368,16 @@ class ReceiverManager {
   private emit(ip: string, channel: Channel, cs: ChannelState): void {
     if (!this.io) return;
     const update: ChannelUpdate = {
-      receiverIp:    ip,
+      receiverIp:      ip,
       channel,
-      battery:       cs.battery,
-      mute:          cs.mute,
-      signal:        cs.signal,
-      txConnected:   cs.txConnected,
-      txName:        cs.txName,
-      activeAntenna: cs.activeAntenna,
+      battery:         cs.battery,
+      mute:            cs.mute,
+      signal:          cs.signal,
+      af:              cs.af,
+      txConnected:     cs.txConnected,
+      txName:          cs.txName,
+      activeAntenna:   cs.activeAntenna,
+      batteryLifetime: cs.batteryLifetime,
     };
     this.io.emit('ssc:update', update);
   }

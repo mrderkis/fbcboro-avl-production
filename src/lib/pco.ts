@@ -357,3 +357,53 @@ export async function syncPCOToDataPool(): Promise<DataPool> {
   await writeDataPool(data);
   return data;
 }
+
+// ─── Plan Items ───────────────────────────────────────────────────────────────
+
+export interface PcoPlanItem {
+  id: string;
+  title: string;
+  sequence: number;
+}
+
+interface PcoPlanItemAttributes {
+  title: string | null;
+  sequence: number | null;
+}
+
+interface PcoPlanItemResource {
+  id: string;
+  type: string;
+  attributes: PcoPlanItemAttributes;
+}
+
+interface PcoPlanItemsResponse {
+  data: PcoPlanItemResource[];
+  links?: { next?: string | null };
+}
+
+/**
+ * Fetch all ordered items for a plan — used by the scene auto-advance logic
+ * to log available items and to prime the UI scene-picker.
+ */
+export async function fetchPlanItems(planId: string): Promise<PcoPlanItem[]> {
+  const items: PcoPlanItem[] = [];
+  let nextEndpoint: string | null =
+    `/plans/${planId}/items?order=sequence&per_page=100`;
+
+  while (nextEndpoint) {
+    const resp: PcoPlanItemsResponse = await pcoFetch<PcoPlanItemsResponse>(nextEndpoint);
+    for (const item of resp.data) {
+      items.push({
+        id:       item.id,
+        title:    item.attributes.title    ?? '',
+        sequence: item.attributes.sequence ?? 0,
+      });
+    }
+    nextEndpoint = resp.links?.next
+      ? resp.links.next.replace(PCO_BASE, '')
+      : null;
+  }
+
+  return items;
+}

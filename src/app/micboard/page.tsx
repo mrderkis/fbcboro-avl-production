@@ -1,38 +1,42 @@
-import { readFile } from 'fs/promises';
+import { readFile, readdir, stat } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
-import { readSettings } from '@/lib/settings';
+import { readSettings, buildChannelMap } from '@/lib/settings';
 import { MicboardClient, type CardState } from './MicboardClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
 
-/**
- * Maps IP:Channel pairs to RF keys based on the order of receivers.
- * First IP = RF1/RF2, Second IP = RF3/RF4, etc.
- */
-function buildIpChannelMap(ips: string[]): Record<string, string> {
+async function buildPhotoMap(): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
-  ips.forEach((ip, idx) => {
-    const rfBase = idx * 2 + 1;
-    map[`${ip}:1`] = `RF${rfBase}`;
-    map[`${ip}:2`] = `RF${rfBase + 1}`;
-  });
+  try {
+    const entries = await readdir(IMAGES_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const s = await stat(path.join(IMAGES_DIR, entry.name));
+      if (!s.isDirectory()) continue;
+      const files = await readdir(path.join(IMAGES_DIR, entry.name));
+      const img = files.find(f => /\.(png|jpe?g|webp)$/i.test(f));
+      if (img) {
+        const url       = `/images/${encodeURIComponent(entry.name)}/${encodeURIComponent(img)}`;
+        const canonical = entry.name.toLowerCase().replace(/_/g, ' ');
+        map[entry.name]               = url;
+        map[entry.name.toLowerCase()] = url;
+        map[canonical]                = url;
+      }
+    }
+  } catch { /* images dir missing */ }
   return map;
 }
 
+
 export default async function MicboardPage() {
   // 1. Load Settings (to get dynamic Receiver count and Monitor assignments)
-  const settings = await readSettings();
-  const receiverIps = process.env.RECEIVER_IPS 
-    ?? settings.receivers.map(r => r.ip).join(',');
-  
-  const ipList = (receiverIps || '').split(',').map(s => s.trim()).filter(Boolean);
-  const totalChannels = ipList.length * 2;
+  const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
 
-  // 2. Generate dynamic RF keys based on the receiver count (RF1 to RF_N)
-  const RF_KEYS = Array.from({ length: totalChannels }, (_, i) => `RF${i + 1}`);
+  const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
+  const RF_KEYS = [...new Set(Object.values(ipChannelToRf))];
 
-  // 3. Read the Data Pool (PCO info and cached hardware names)
   type PoolShape = Partial<DataPool> & { hardwareNames?: Record<string, string> };
   let pool: PoolShape = {};
 
@@ -43,23 +47,14 @@ export default async function MicboardPage() {
     // Handle missing or malformed pool file
   }
 
-  // 4. Map PCO assignments to their RF keys
   const rfAssignments = new Map<string, { name: string; position: string }>();
-  const allMembers = [
-    ...(pool.vocalists ?? []),
-    ...(pool.band      ?? []),
-  ];
-
-  for (const m of allMembers) {
+  for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
     if (m.micAssignment) {
       rfAssignments.set(m.micAssignment, { name: m.name, position: m.position });
     }
   }
 
   const hwNames = pool.hardwareNames ?? {};
-
-  // 5. Build IP→RF map first, then invert for control coordinates
-  const ipChannelToRf = buildIpChannelMap(ipList);
 
   const rfToIpCh: Record<string, { ip: string; ch: 1 | 2 }> = {};
   for (const [key, rfKey] of Object.entries(ipChannelToRf)) {
@@ -70,7 +65,6 @@ export default async function MicboardPage() {
     };
   }
 
-  // 6. Build Initial Card States
   const initialCards: CardState[] = RF_KEYS.map(rfKey => {
     const assignment = rfAssignments.get(rfKey);
     const ipCh = rfToIpCh[rfKey];
@@ -99,6 +93,7 @@ export default async function MicboardPage() {
       lastSynced={pool.lastSynced ?? ''}
       monitor1RfKeys={settings.monitor1RfKeys}
       monitor2RfKeys={settings.monitor2RfKeys}
+      photoMap={photoMap}
     />
   );
 }

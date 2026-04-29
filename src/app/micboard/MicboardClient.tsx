@@ -22,15 +22,25 @@ const HEADER_H = 57;
 
 const CARD_X_OFFSETS = [0, 240, 480, 720, 960, 1200, 1440, 1680];
 
-// ─── Photo helper ──────────────────────────────────────────────────────────────
-// Produces the /public/photos/ slug for a given name.
-// Browser silently ignores a missing image — no JS needed to check existence.
-function photoSlug(name: string): string {
-  return name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+// ─── Name / photo helpers ──────────────────────────────────────────────────────
+
+// "John Doe" → "John D."   "Alan_R" → "Alan R."   "Acoustic" → "Acoustic"
+function formatDisplayName(raw: string): string {
+  if (!raw) return '';
+  const underscored = raw.match(/^([A-Za-z]+)_([A-Za-z])$/);
+  if (underscored) return `${underscored[1]} ${underscored[2].toUpperCase()}.`;
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length >= 2 && (parts[parts.length - 1]?.length ?? 0) > 1) {
+    return `${parts[0]} ${parts[parts.length - 1][0]!.toUpperCase()}.`;
+  }
+  return raw;
 }
-function photoUrl(name: string): string | null {
-  const slug = photoSlug(name);
-  return slug ? `/photos/${slug}.jpg` : null;
+
+function lookupPhoto(hwName: string, photoMap: Record<string, string>): string | null {
+  if (!hwName) return null;
+  // Try direct → lowercase → canonical (lowercase + underscores→spaces)
+  const canonical = hwName.toLowerCase().replace(/_/g, ' ');
+  return photoMap[hwName] ?? photoMap[hwName.toLowerCase()] ?? photoMap[canonical] ?? null;
 }
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -69,6 +79,7 @@ interface Props {
   lastSynced: string;
   monitor1RfKeys: string[];
   monitor2RfKeys: string[];
+  photoMap: Record<string, string>;
 }
 
 // ─── Shared control hook ───────────────────────────────────────────────────────
@@ -142,25 +153,23 @@ function RsqiMeter({ signal }: { signal: number | null }) {
 // "Assigned To" label shows the PCO name when it differs (mismatch).
 // Singer photo fills the body section; black header/footer remain opaque.
 
-export const MonitorCard = memo(function MonitorCard({ card, xIndex }: { card: CardState; xIndex: number }) {
+export const MonitorCard = memo(function MonitorCard({
+  card, xIndex, photoMap,
+}: { card: CardState; xIndex: number; photoMap: Record<string, string> }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
 
   const offline        = !card.txConnected;
   const muted          = card.mute === true;
-  // hw name → PCO person name → PCO position (instrument) → 'UNASSIGNED'
-  const primaryName    = card.hardwareName || card.name || card.position || 'UNASSIGNED';
+  const primaryName    = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
   const isInstrument   = !card.name && !!card.position;
-  // rx1/name is capped at 8 chars — compare against the truncated PCO name
   const pcoTrunc       = card.name.slice(0, 8).toLowerCase().trim();
   const isMismatched   = !!(card.name && (
     !card.hardwareName ||
     card.hardwareName.toLowerCase().trim() !== pcoTrunc
   ));
 
-  const borderColor   = offline ? '#27272a' : isMismatched ? '#f59e0b' : '#ffffff';
-
-  // Photo is keyed to the PCO-assigned person, not the transmitter label
-  const photo = card.name ? photoUrl(card.name) : null;
+  const borderColor = offline ? '#27272a' : isMismatched ? '#f59e0b' : '#ffffff';
+  const photo       = lookupPhoto(card.hardwareName, photoMap);
 
   return (
     <div
@@ -205,8 +214,8 @@ export const MonitorCard = memo(function MonitorCard({ card, xIndex }: { card: C
         className="relative flex-1"
         style={{
           backgroundImage:    photo ? `url('${photo}')` : undefined,
-          backgroundSize:     'cover',
-          backgroundPosition: 'center top',
+          backgroundSize:     'contain',
+          backgroundPosition: 'center bottom',
         }}
       >
         {/* Gradient scrim so text stays readable over photos */}
@@ -316,15 +325,17 @@ export const MonitorCard = memo(function MonitorCard({ card, xIndex }: { card: C
 
 // ─── Grid Variant Card ────────────────────────────────────────────────────────
 
-const GridCard = memo(function GridCard({ card }: { card: CardState }) {
+const GridCard = memo(function GridCard({
+  card, photoMap,
+}: { card: CardState; photoMap: Record<string, string> }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
 
-  const offline        = !card.txConnected;
-  const muted          = card.mute === true;
-  const primaryName    = card.hardwareName || card.name || card.position || 'UNASSIGNED';
-  const isInstrument   = !card.name && !!card.position;
-  const pcoTrunc       = card.name.slice(0, 8).toLowerCase().trim();
-  const isMismatched   = !!(card.name && (
+  const offline      = !card.txConnected;
+  const muted        = card.mute === true;
+  const primaryName  = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
+  const isInstrument = !card.name && !!card.position;
+  const pcoTrunc     = card.name.slice(0, 8).toLowerCase().trim();
+  const isMismatched = !!(card.name && (
     !card.hardwareName ||
     card.hardwareName.toLowerCase().trim() !== pcoTrunc
   ));
@@ -337,7 +348,7 @@ const GridCard = memo(function GridCard({ card }: { card: CardState }) {
     card.battery < 20    ? 'text-red-500'   :
     card.battery < 50    ? 'text-amber-400' : 'text-emerald-400';
 
-  const photo = card.name ? photoUrl(card.name) : null;
+  const photo = lookupPhoto(card.hardwareName, photoMap);
 
   return (
     <div
@@ -376,8 +387,8 @@ const GridCard = memo(function GridCard({ card }: { card: CardState }) {
         className="relative"
         style={{
           backgroundImage:    photo ? `url('${photo}')` : undefined,
-          backgroundSize:     'cover',
-          backgroundPosition: 'center top',
+          backgroundSize:     'contain',
+          backgroundPosition: 'center bottom',
         }}
       >
         {photo && <div className="absolute inset-0 bg-black/65" />}
@@ -466,11 +477,12 @@ const GridCard = memo(function GridCard({ card }: { card: CardState }) {
 
 // ─── Monitor Canvas (TV variant) ──────────────────────────────────────────────
 
-function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle }: {
+function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, photoMap }: {
   rfKeys: string[];
   allCards: CardState[];
   bgImage: string;
   monitorTitle: string;
+  photoMap: Record<string, string>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -502,7 +514,7 @@ function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle }: {
         backgroundColor: '#050505',
       }}>
         {monitorCards.map((card, index) => (
-          <MonitorCard key={card.rfKey} card={card} xIndex={index} />
+          <MonitorCard key={card.rfKey} card={card} xIndex={index} photoMap={photoMap} />
         ))}
       </div>
     </div>
@@ -519,6 +531,7 @@ export function MicboardClient({
   lastSynced,
   monitor1RfKeys,
   monitor2RfKeys,
+  photoMap,
 }: Props) {
   const router = useRouter();
   const [cards, setCards] = useState<CardState[]>(initialCards);
@@ -618,7 +631,7 @@ export function MicboardClient({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-4">
-              {cards.map(card => <GridCard key={card.rfKey} card={card} />)}
+              {cards.map(card => <GridCard key={card.rfKey} card={card} photoMap={photoMap} />)}
             </div>
           )
         )}
@@ -630,12 +643,14 @@ export function MicboardClient({
               rfKeys={monitor1RfKeys}
               allCards={cards}
               bgImage="/LEFT SCREEN.png"
+              photoMap={photoMap}
             />
             <MonitorCanvas
               monitorTitle="Right Display — Monitor 2"
               rfKeys={monitor2RfKeys}
               allCards={cards}
               bgImage="/RIGHT SCREEN.png"
+              photoMap={photoMap}
             />
           </>
         )}

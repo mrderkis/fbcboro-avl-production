@@ -2,6 +2,7 @@ import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { readSettings } from '@/lib/settings';
+import { readStagePositions } from '@/lib/stage-positions';
 import { StagePlotCanvas, type StageMember } from './StagePlotCanvas';
 
 // ─── Paths ────────────────────────────────────────────────────────────────────
@@ -34,6 +35,9 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
     ipChannelToRf[`${ip}:1`] = `RF${base}`;
     ipChannelToRf[`${ip}:2`] = `RF${base + 1}`;
   });
+
+  // ── Read stage-positions.json ────────────────────────────────────────────────
+  const initialStagePositions = await readStagePositions();
 
   // ── Read data-pool.json (written by syncPCOToDataPool in pco.ts) ────────────
   let members: StageMember[] = [];
@@ -122,6 +126,7 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
       planTitle={planTitle}
       planDate={planDate}
       ipChannelToRf={ipChannelToRf}
+      initialStagePositions={initialStagePositions}
     />
   );
 }

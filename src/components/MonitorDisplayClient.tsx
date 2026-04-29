@@ -1,11 +1,29 @@
 'use client';
 
-import { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import { MonitorCard, type CardState } from '@/app/micboard/MicboardClient';
+import { useState, useEffect, useRef, useLayoutEffect, memo } from 'react';
+import type { CardState } from '@/app/micboard/MicboardClient';
 
-// ─── Constants (mirror MicboardClient) ────────────────────────────────────────
-const CANVAS_W = 1920;
-const CANVAS_H = 1080;
+// ─── Canvas / Card constants ───────────────────────────────────────────────────
+
+const CANVAS_W      = 1920;
+const CANVAS_H      = 1080;
+const CARD_W        = 235;
+const CARD_H        = 1075;
+const CARD_X_OFFSETS = [0, 240, 480, 720, 960, 1200, 1440, 1680];
+
+// SVG ring geometry — fits inside 235px card with 14px side padding
+const RING_SIZE = 210; // SVG viewport
+const RING_CX   = 105;
+const RING_CY   = 105;
+const BATT_R    = 94;
+const RSQI_R    = 76;
+const BATT_C    = 2 * Math.PI * BATT_R; // ≈ 590.7
+const RSQI_C    = 2 * Math.PI * RSQI_R; // ≈ 477.5
+
+const SPARKLINE_MAX = 60;
+const SILHOUETTE    = '/images/silhouette.png';
+
+// ─── Types ─────────────────────────────────────────────────────────────────────
 
 interface SscUpdate {
   receiverIp: string;
@@ -16,15 +34,496 @@ interface SscUpdate {
   txConnected: boolean;
   txName: string | null;
   activeAntenna: 'A' | 'B' | null;
+  af?: number | null;
+  batteryLifetime?: number | null;
 }
 
 interface Props {
   initialCards: CardState[];
   ipChannelToRf: Record<string, string>;
+  bgImage: string;
+  photoMap: Record<string, string>;
 }
 
-export function MonitorDisplayClient({ initialCards, ipChannelToRf }: Props) {
-  const [cards, setCards] = useState<CardState[]>(initialCards);
+// ─── Helpers ───────────────────────────────────────────────────────────────────
+
+// "John Doe" → "John D."   "Alan_R" → "Alan R."   "Acoustic" → "Acoustic"
+function formatDisplayName(raw: string): string {
+  if (!raw) return '';
+  const underscored = raw.match(/^([A-Za-z]+)_([A-Za-z])$/);
+  if (underscored) return `${underscored[1]} ${underscored[2].toUpperCase()}.`;
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length >= 2 && (parts[parts.length - 1]?.length ?? 0) > 1) {
+    return `${parts[0]} ${parts[parts.length - 1][0]!.toUpperCase()}.`;
+  }
+  return raw;
+}
+
+function batteryColor(pct: number | null): string {
+  if (pct === null) return 'rgba(255,255,255,0.18)';
+  if (pct >= 60) return '#10B981';
+  if (pct >= 40) return '#F59E0B';
+  if (pct >= 20) return '#F97316';
+  return '#EF4444';
+}
+
+// ─── Sparkline ─────────────────────────────────────────────────────────────────
+
+function Sparkline({ history, width, height }: { history: number[]; width: number; height: number }) {
+  if (history.length < 2) return (
+    <div style={{ width, height, background: 'rgba(0,212,255,0.04)', borderRadius: 4 }} />
+  );
+  const pts = history
+    .map((v, i) => {
+      const x = (i / (history.length - 1)) * width;
+      const y = height - (v / 100) * height;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const area = `0,${height} ${pts} ${width},${height}`;
+  return (
+    <svg width={width} height={height} style={{ display: 'block', borderRadius: 3 }}>
+      <polygon points={area} fill="rgba(0,212,255,0.07)" />
+      <polyline
+        points={pts}
+        fill="none"
+        stroke="#00D4FF"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+// ─── HUD Card ──────────────────────────────────────────────────────────────────
+
+interface HUDCardProps {
+  card: CardState;
+  xIndex: number;
+  af: number;
+  lifetime: number | null;
+  signalHistory: number[];
+  photoMap: Record<string, string>;
+}
+
+const HUDMonitorCard = memo(function HUDMonitorCard({
+  card, xIndex, af, lifetime, signalHistory, photoMap,
+}: HUDCardProps) {
+  const offline    = !card.txConnected;
+  const muted      = card.mute === true;
+  const battery    = card.battery;
+  const signal     = card.signal;
+  const battClr    = batteryColor(battery);
+  const displayName = formatDisplayName(card.hardwareName || card.name || card.rfKey);
+
+  // Photo: direct → lowercase → canonical (lowercase + underscores→spaces)
+  const hw          = card.hardwareName;
+  const canonical   = hw.toLowerCase().replace(/_/g, ' ');
+  const photoSrc    = hw
+    ? (photoMap[hw] ?? photoMap[hw.toLowerCase()] ?? photoMap[canonical] ?? SILHOUETTE)
+    : SILHOUETTE;
+  const isSilhouette = photoSrc === SILHOUETTE;
+
+  const isMismatch = !!(card.name && card.hardwareName &&
+    card.hardwareName.toLowerCase().trim() !== card.name.slice(0, 8).toLowerCase().trim());
+
+  // AF aura — golden spotlight, expands with af level
+  const auraOpacity = (muted || offline) ? 0 : 0.04 + (af / 100) * 0.38;
+  const auraSize    = 180 + af * 1.8; // 180px → 360px at full AF
+
+  const battOffset = battery !== null ? BATT_C * (1 - battery / 100) : BATT_C;
+  const rsqiOffset = signal  !== null ? RSQI_C * (1 - signal  / 100) : RSQI_C;
+
+  return (
+    <div
+      style={{
+        position:             'absolute',
+        left:                  CARD_X_OFFSETS[xIndex],
+        bottom:                0,
+        width:                 CARD_W,
+        height:                CARD_H,
+        borderRadius:          16,
+        overflow:             'hidden',
+        display:              'flex',
+        flexDirection:        'column',
+        background:           'rgba(255,255,255,0.05)',
+        backdropFilter:       'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+        border:                muted
+          ? '1px solid rgba(239,68,68,0.7)'
+          : isMismatch
+          ? '1px solid rgba(245,158,11,0.55)'
+          : '1px solid rgba(255,255,255,0.10)',
+        animation:             muted ? 'mutePulse 1.8s ease-in-out infinite' : undefined,
+        zIndex:                2,
+      }}
+    >
+
+      {/* ── TOP DATA SECTION ── */}
+      <div style={{
+        flexShrink:  0,
+        padding:    '14px 14px 10px',
+        background: 'rgba(0,0,0,0.35)',
+      }}>
+        {/* RF key + battery % */}
+        <div style={{
+          display:        'flex',
+          justifyContent: 'space-between',
+          alignItems:     'center',
+          marginBottom:    8,
+        }}>
+          <span style={{
+            fontSize:      15,
+            fontWeight:    800,
+            color:         '#00D4FF',
+            fontFamily:   'ui-monospace, monospace',
+            letterSpacing: '0.05em',
+          }}>
+            {card.rfKey}
+          </span>
+          <span style={{
+            fontSize:    15,
+            fontWeight:  800,
+            color:       battClr,
+            fontFamily: 'ui-monospace, monospace',
+          }}>
+            {battery !== null ? `${battery}%` : '---'}
+          </span>
+        </div>
+
+        {/* Concentric rings with name centered */}
+        <div style={{ position: 'relative', width: RING_SIZE, height: RING_SIZE, margin: '0 auto' }}>
+          <svg
+            width={RING_SIZE}
+            height={RING_SIZE}
+            viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+            style={{ position: 'absolute', inset: 0 }}
+          >
+            {/* Dim track rings */}
+            <circle cx={RING_CX} cy={RING_CY} r={BATT_R} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={5} />
+            <circle cx={RING_CX} cy={RING_CY} r={RSQI_R} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={4} />
+
+            {/* Battery ring */}
+            {!offline && battery !== null && (
+              <circle
+                cx={RING_CX} cy={RING_CY} r={BATT_R}
+                fill="none"
+                stroke={battClr}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeDasharray={BATT_C}
+                strokeDashoffset={battOffset}
+                transform={`rotate(-90 ${RING_CX} ${RING_CY})`}
+                style={{ transition: 'stroke-dashoffset 0.8s ease, stroke 0.6s ease' }}
+              />
+            )}
+
+            {/* RSQI ring */}
+            {!offline && signal !== null && (
+              <circle
+                cx={RING_CX} cy={RING_CY} r={RSQI_R}
+                fill="none"
+                stroke="#00D4FF"
+                strokeWidth={4}
+                strokeLinecap="round"
+                strokeDasharray={RSQI_C}
+                strokeDashoffset={rsqiOffset}
+                transform={`rotate(-90 ${RING_CX} ${RING_CY})`}
+                style={{ transition: 'stroke-dashoffset 0.4s ease' }}
+              />
+            )}
+          </svg>
+
+          {/* Name / status centered inside rings */}
+          <div style={{
+            position:       'absolute',
+            inset:           0,
+            display:        'flex',
+            flexDirection:  'column',
+            alignItems:     'center',
+            justifyContent: 'center',
+            padding:        '0 24px',
+            pointerEvents:  'none',
+          }}>
+            {offline ? (
+              <span style={{
+                fontSize:      13,
+                fontWeight:    800,
+                color:         'rgba(255,255,255,0.22)',
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+              }}>
+                NO LINK
+              </span>
+            ) : (
+              <>
+                <div style={{
+                  fontSize:      20,
+                  fontWeight:    800,
+                  color:          muted ? '#EF4444' : '#ffffff',
+                  textAlign:     'center',
+                  letterSpacing: '-0.3px',
+                  lineHeight:     1.15,
+                  textShadow:     muted
+                    ? '0 0 14px rgba(239,68,68,0.9)'
+                    : '0 2px 10px rgba(0,0,0,0.9)',
+                  overflow:      'hidden',
+                  textOverflow:  'ellipsis',
+                  whiteSpace:    'nowrap',
+                  maxWidth:       156,
+                }}>
+                  {displayName}
+                </div>
+
+                {isMismatch && (
+                  <span style={{
+                    fontSize:      9,
+                    color:         '#F59E0B',
+                    marginTop:     4,
+                    fontWeight:    700,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                  }}>
+                    MISMATCH
+                  </span>
+                )}
+
+                {signal !== null && (
+                  <div style={{
+                    fontSize:   12,
+                    color:      'rgba(0,212,255,0.65)',
+                    fontFamily: 'ui-monospace, monospace',
+                    marginTop:   5,
+                    fontWeight:  600,
+                  }}>
+                    {signal}%
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* RSQI 60-second sparkline */}
+        <div style={{ marginTop: 8, padding: '0 2px' }}>
+          <Sparkline history={signalHistory} width={207} height={36} />
+        </div>
+      </div>
+
+      {/* ── PHOTO SECTION (fills remaining height) ── */}
+      <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+        {/* Singer PNG — cover fills the full card width, face anchored at top */}
+        <img
+          src={photoSrc}
+          alt={displayName}
+          loading="eager"
+          style={{
+            position:       'absolute',
+            inset:           0,
+            width:          '100%',
+            height:         '100%',
+            objectFit:      'cover',
+            objectPosition: 'center top',
+            filter:          isSilhouette ? 'blur(3px) brightness(0.55)' : undefined,
+            transition:     'filter 0.4s ease',
+          }}
+          onError={(e) => {
+            const el = e.target as HTMLImageElement;
+            if (!el.src.endsWith(SILHOUETTE)) el.src = SILHOUETTE;
+            else el.style.display = 'none';
+          }}
+        />
+
+        {/* Top fade — blends into header */}
+        <div style={{
+          position:      'absolute',
+          top:            0, left: 0, right: 0,
+          height:         140,
+          background:    'linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, transparent 100%)',
+          pointerEvents: 'none',
+        }} />
+
+        {/* Bottom block — solid floor covers the cropped legs, then fades upward */}
+        <div style={{
+          position:      'absolute',
+          bottom:         0, left: 0, right: 0,
+          height:         260,
+          background:    'linear-gradient(to top, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 30%, rgba(0,0,0,0.8) 55%, rgba(0,0,0,0.2) 80%, transparent 100%)',
+          pointerEvents: 'none',
+        }} />
+
+        {/* AF aura — golden spotlight that expands with audio floor level */}
+        {auraOpacity > 0 && (
+          <div style={{
+            position:      'absolute',
+            inset:          0,
+            background:    `radial-gradient(ellipse ${auraSize}px ${auraSize * 1.3}px at 50% 35%, rgba(255,220,80,${auraOpacity.toFixed(2)}) 0%, transparent 65%)`,
+            pointerEvents: 'none',
+            transition:    'all 120ms ease-out',
+          }} />
+        )}
+
+        {/* LIVE / MUTED overlay */}
+        {!offline && (
+          <div style={{
+            position:       'absolute',
+            bottom:          130,
+            left:            0, right: 0,
+            display:        'flex',
+            justifyContent: 'center',
+            pointerEvents:  'none',
+          }}>
+            {muted ? (
+              <span style={{
+                fontSize:      48,
+                fontWeight:    900,
+                letterSpacing: '0.06em',
+                color:         '#EF4444',
+                textShadow:   '0 0 20px rgba(239,68,68,0.9), 0 0 50px rgba(239,68,68,0.4)',
+                textTransform: 'uppercase',
+              }}>
+                MUTED
+              </span>
+            ) : (
+              <span style={{
+                fontSize:      48,
+                fontWeight:    900,
+                letterSpacing: '0.06em',
+                color:         '#10B981',
+                textShadow:   '0 0 20px rgba(16,185,129,0.65)',
+                textTransform: 'uppercase',
+              }}>
+                LIVE
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Offline overlay */}
+        {offline && (
+          <div style={{
+            position:       'absolute',
+            inset:           0,
+            background:    'rgba(0,0,0,0.72)',
+            display:        'flex',
+            flexDirection:  'column',
+            alignItems:     'center',
+            justifyContent: 'center',
+          }}>
+            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1">
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10M12 2l-3 3m3-3l3 3" />
+            </svg>
+            <span style={{
+              fontSize:      20,
+              fontWeight:    800,
+              color:         'rgba(255,255,255,0.18)',
+              letterSpacing: '0.12em',
+              marginTop:     10,
+              textTransform: 'uppercase',
+            }}>
+              NO LINK
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* ── FOOTER DATA SECTION ── */}
+      <div style={{
+        flexShrink: 0,
+        padding:   '12px 14px 16px',
+        background: 'rgba(0,0,0,0.35)',
+      }}>
+        {/* PCO position label */}
+        <div style={{
+          fontSize:      16,
+          fontWeight:    700,
+          color:         'rgba(255,255,255,0.65)',
+          textAlign:     'center',
+          letterSpacing: '0.04em',
+          marginBottom:   8,
+          overflow:      'hidden',
+          textOverflow:  'ellipsis',
+          whiteSpace:    'nowrap',
+          textTransform: 'uppercase',
+        }}>
+          {card.position || card.name || '—'}
+        </div>
+
+        {/* Minutes remaining — always same height, placeholder when unavailable */}
+        <div style={{
+          textAlign:     'center',
+          fontSize:       30,
+          fontWeight:     800,
+          fontFamily:    'ui-monospace, monospace',
+          letterSpacing: '-0.5px',
+          marginBottom:   10,
+          color:          lifetime !== null && !offline ? battClr : 'rgba(255,255,255,0.12)',
+          textShadow:    lifetime !== null && !offline ? `0 0 14px ${battClr}55` : 'none',
+          transition:    'color 0.5s ease',
+        }}>
+          {lifetime !== null && !offline ? (
+            <>
+              {lifetime}
+              <span style={{ fontSize: 13, opacity: 0.65, marginLeft: 4 }}>min</span>
+            </>
+          ) : (
+            <svg
+              width="28" height="28" viewBox="0 0 24 24"
+              fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="1.5"
+              style={{ display: 'inline-block', verticalAlign: 'middle' }}
+            >
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" strokeLinecap="round" />
+            </svg>
+          )}
+        </div>
+
+        {/* Antenna indicators */}
+        {!offline && (
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+            {(['A', 'B'] as const).map(ant => (
+              <div
+                key={ant}
+                style={{
+                  width:          46,
+                  height:         30,
+                  borderRadius:    7,
+                  display:        'flex',
+                  alignItems:     'center',
+                  justifyContent: 'center',
+                  background:      card.activeAntenna === ant
+                    ? 'rgba(255,255,255,0.88)'
+                    : 'rgba(255,255,255,0.06)',
+                  border:         `1px solid ${card.activeAntenna === ant
+                    ? 'rgba(255,255,255,0.88)'
+                    : 'rgba(255,255,255,0.12)'}`,
+                  transition:     'all 0.3s ease',
+                }}
+              >
+                <span style={{
+                  fontSize:  14,
+                  fontWeight: 900,
+                  color:      card.activeAntenna === ant ? '#000' : 'rgba(255,255,255,0.22)',
+                }}>
+                  {ant}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+// ─── Main client component ─────────────────────────────────────────────────────
+
+export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap }: Props) {
+  const [cards,     setCards]     = useState<CardState[]>(initialCards);
+  const [afByRf,    setAfByRf]    = useState<Record<string, number>>({});
+  const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
+  const [sparklines, setSparklines] = useState<Record<string, number[]>>({});
+
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const ipMapRef = useRef(ipChannelToRf);
@@ -47,9 +546,11 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf }: Props) {
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
+
       socket.on('ssc:update', (u: SscUpdate) => {
         const rfKey = ipMapRef.current[`${u.receiverIp}:${u.channel}`];
         if (!rfKey) return;
+
         setCards(prev => prev.map(c =>
           c.rfKey === rfKey ? {
             ...c,
@@ -59,9 +560,20 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf }: Props) {
             txConnected:   u.txConnected,
             hardwareName:  u.txName ?? c.hardwareName,
             activeAntenna: u.activeAntenna,
-          } : c
+          } : c,
         ));
+
+        if (u.af != null)
+          setAfByRf(prev => ({ ...prev, [rfKey]: u.af! }));
+        if (u.batteryLifetime != null)
+          setLifetimeByRf(prev => ({ ...prev, [rfKey]: u.batteryLifetime! }));
+        if (u.signal !== null)
+          setSparklines(prev => ({
+            ...prev,
+            [rfKey]: [...(prev[rfKey] ?? []), u.signal!].slice(-SPARKLINE_MAX),
+          }));
       });
+
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
@@ -70,28 +582,53 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf }: Props) {
   return (
     <>
       <style>{`
-        @keyframes amberPulse {
-          0%, 100% { box-shadow: 0 0 8px rgba(245,158,11,0.15); }
-          50%       { box-shadow: 0 0 32px rgba(245,158,11,0.7); }
+        @keyframes mutePulse {
+          0%, 100% {
+            box-shadow: 0 0 18px 5px rgba(239,68,68,0.55),
+                        inset 0 0 30px rgba(239,68,68,0.08);
+          }
+          50% {
+            box-shadow: 0 0 48px 14px rgba(239,68,68,0.88),
+                        inset 0 0 60px rgba(239,68,68,0.18);
+          }
         }
       `}</style>
-      {/* Fixed full-viewport container — no scroll, no chrome */}
+
       <div
         ref={containerRef}
         style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: 'black' }}
       >
         <div style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: CANVAS_W,
-          height: CANVAS_H,
-          transform: `scale(${scale})`,
-          transformOrigin: 'top left',
-          backgroundColor: '#050505',
+          position:           'absolute',
+          top:                 0, left: 0,
+          width:               CANVAS_W,
+          height:              CANVAS_H,
+          transform:          `scale(${scale})`,
+          transformOrigin:    'top left',
+          backgroundImage:    `url('${bgImage}')`,
+          backgroundSize:     'cover',
+          backgroundPosition: 'center',
+          backgroundColor:    '#050505',
         }}>
+          {/* Moody dark overlay — pops the card data against the branded background */}
+          <div style={{
+            position:      'absolute',
+            inset:          0,
+            background:    'linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.40) 50%, rgba(0,0,0,0.95) 100%)',
+            pointerEvents: 'none',
+            zIndex:         0,
+          }} />
+
           {cards.map((card, index) => (
-            <MonitorCard key={card.rfKey} card={card} xIndex={index} />
+            <HUDMonitorCard
+              key={card.rfKey}
+              card={card}
+              xIndex={index}
+              af={afByRf[card.rfKey] ?? 0}
+              lifetime={lifetimeByRf[card.rfKey] ?? null}
+              signalHistory={sparklines[card.rfKey] ?? []}
+              photoMap={photoMap}
+            />
           ))}
         </div>
       </div>

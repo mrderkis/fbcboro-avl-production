@@ -23,7 +23,7 @@ interface Props {
 
 // ─── Small utilities ───────────────────────────────────────────────────────────
 
-const ALL_RF_KEYS = ['RF1','RF2','RF3','RF4','RF5','RF6','RF7','RF8','RF9','RF10','RF11','RF12'];
+const ALL_RF_KEYS = ['RF1','RF2','RF3','RF4','RF5','RF6','RF7','RF8','RF9','RF10','RF11','RF12','MC1','MC2','MC3','ACOUSTIC'];
 
 function timeAgo(ms: number): string {
   const secs = Math.floor((Date.now() - ms) / 1000);

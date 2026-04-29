@@ -1,28 +1,47 @@
+import { readdir, stat } from 'fs/promises';
 import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
-import { readSettings } from '@/lib/settings';
+import { readSettings, buildChannelMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
 
-function buildIpChannelMap(ips: string[]): Record<string, string> {
+// Scans /public/images/ to build hwName → URL map.
+// Each sub-folder is named after the receiver/hardware name;
+// the first image file inside becomes the photo URL.
+async function buildPhotoMap(): Promise<Record<string, string>> {
   const map: Record<string, string> = {};
-  ips.forEach((ip, idx) => {
-    const rfBase = idx * 2 + 1;
-    map[`${ip}:1`] = `RF${rfBase}`;
-    map[`${ip}:2`] = `RF${rfBase + 1}`;
-  });
+  try {
+    const entries = await readdir(IMAGES_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const folderPath = path.join(IMAGES_DIR, entry.name);
+      const s = await stat(folderPath);
+      if (!s.isDirectory()) continue;
+      const files = await readdir(folderPath);
+      const img = files.find(f => /\.(png|jpe?g|webp)$/i.test(f));
+      if (img) {
+        const folder    = encodeURIComponent(entry.name);
+        const file      = encodeURIComponent(img);
+        const url       = `/images/${folder}/${file}`;
+        const canonical = entry.name.toLowerCase().replace(/_/g, ' ');
+        map[entry.name]               = url; // "Olivia_R"
+        map[entry.name.toLowerCase()] = url; // "olivia_r"
+        map[canonical]                = url; // "olivia r"
+      }
+    }
+  } catch { /* images dir missing — return empty map */ }
   return map;
 }
 
 export default async function Monitor1Page() {
-  const settings = await readSettings();
-  const receiverIps = process.env.RECEIVER_IPS ?? settings.receivers.map(r => r.ip).join(',');
-  const ipList = (receiverIps || '').split(',').map(s => s.trim()).filter(Boolean);
-  const totalChannels = ipList.length * 2;
-  const RF_KEYS = Array.from({ length: totalChannels }, (_, i) => `RF${i + 1}`);
+  const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
+
+  const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
+  const RF_KEYS = [...new Set(Object.values(ipChannelToRf))];
 
   type PoolShape = Partial<DataPool> & { hardwareNames?: Record<string, string> };
   let pool: PoolShape = {};
@@ -37,7 +56,6 @@ export default async function Monitor1Page() {
   }
 
   const hwNames = pool.hardwareNames ?? {};
-  const ipChannelToRf = buildIpChannelMap(ipList);
 
   const rfToIpCh: Record<string, { ip: string; ch: 1 | 2 }> = {};
   for (const [key, rfKey] of Object.entries(ipChannelToRf)) {
@@ -47,7 +65,7 @@ export default async function Monitor1Page() {
 
   const allCards: CardState[] = RF_KEYS.map(rfKey => {
     const assignment = rfAssignments.get(rfKey);
-    const ipCh = rfToIpCh[rfKey];
+    const ipCh       = rfToIpCh[rfKey];
     return {
       rfKey,
       name:          assignment?.name     ?? '',
@@ -65,14 +83,12 @@ export default async function Monitor1Page() {
 
   const monitor1Cards = allCards.filter(c => settings.monitor1RfKeys.includes(c.rfKey));
 
-  console.log('[Monitor1] monitor1RfKeys:', settings.monitor1RfKeys);
-  console.log('[Monitor1] allCards rfKeys:', allCards.map(c => c.rfKey));
-  console.log('[Monitor1] filtered card count:', monitor1Cards.length);
-
   return (
     <MonitorDisplayClient
       initialCards={monitor1Cards}
       ipChannelToRf={ipChannelToRf}
+      bgImage="/background/LEFT SCREEN.png"
+      photoMap={photoMap}
     />
   );
 }

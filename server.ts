@@ -14,13 +14,85 @@ import { createServer } from 'http';
 import next from 'next';
 import { Server as SocketServer } from 'socket.io';
 import { receiverManager } from './src/lib/ssc';
-import { syncPCOToDataPool } from './src/lib/pco';
+import { syncPCOToDataPool, fetchPlanItems } from './src/lib/pco';
+import { setIo } from './src/lib/io-singleton';
+import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
+import type { Server as IOServer } from 'socket.io';
 
 const PCO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
-function runPcoSync(label: string): void {
+/**
+ * After each PCO sync, check whether the currently-live PCO plan item
+ * matches a scene in stage-positions.json and auto-advance if so.
+ *
+ * The live-item lookup is stubbed with a TODO comment — wire it up when
+ * PCO Live API access (WebSocket or REST) is available.
+ */
+async function checkSceneAutoAdvance(
+  io: IOServer,
+  planId: string,
+): Promise<void> {
+  const stageData = await readStagePositions();
+
+  // Build reverse map: pcoItemId → sceneId
+  const itemToScene = new Map<string, string>();
+  for (const scene of Object.values(stageData.scenes)) {
+    if (scene.pcoItemId) itemToScene.set(scene.pcoItemId, scene.id);
+  }
+  if (itemToScene.size === 0) return; // no PCO-linked scenes yet
+
+  // TODO: Replace the stub below with a real PCO Live API call.
+  // PCO Services v2 exposes live state via their WebSocket / Live controller.
+  // Example REST path (verify with PCO docs before uncommenting):
+  //   GET /services/v2/plans/{planId}/live
+  // Expected shape: { data: { relationships: { current_item: { data: { id } } } } }
+  //
+  // Once you have currentItemId, the remainder of this function handles
+  // writing the new activeSceneId and emitting to browsers automatically.
+  let currentItemId: string | null = null;
+  try {
+    // Fetch plan items so they appear in logs — useful for creating scenes
+    // via upsertScene in the future UI.
+    const items = await fetchPlanItems(planId);
+    if (items.length > 0) {
+      console.log(
+        `[PCO] Plan ${planId} has ${items.length} item(s). ` +
+        `Linked scenes: ${itemToScene.size}`,
+      );
+    }
+
+    // Plug in live item detection here:
+    // const liveResp = await pcoFetch<...>(`/plans/${planId}/live`);
+    // currentItemId = liveResp.data?.relationships?.current_item?.data?.id ?? null;
+  } catch (err) {
+    console.warn('[Stage] Scene auto-advance check failed (non-critical):', err instanceof Error ? err.message : err);
+  }
+
+  if (!currentItemId) return;
+
+  const targetSceneId = itemToScene.get(currentItemId);
+  if (!targetSceneId || targetSceneId === stageData.activeSceneId) return;
+
+  stageData.activeSceneId = targetSceneId;
+  await writeStagePositions(stageData);
+
+  io.emit('stage:scene-change', {
+    sceneId:          targetSceneId,
+    defaultPositions: stageData.scenes['default']?.puckPositions ?? {},
+    scenePositions:   stageData.scenes[targetSceneId]?.puckPositions ?? {},
+  });
+
+  console.log(`[Stage] Auto-advanced to scene '${targetSceneId}' (PCO item: ${currentItemId})`);
+}
+
+function runPcoSync(io: IOServer, label: string): void {
   syncPCOToDataPool()
-    .then(() => console.log(`[PCO] ${label} sync complete`))
+    .then(data => {
+      console.log(`[PCO] ${label} sync complete`);
+      checkSceneAutoAdvance(io, data.planId).catch((err: unknown) => {
+        console.warn('[Stage] Scene auto-advance error:', err instanceof Error ? err.message : err);
+      });
+    })
     .catch((err: unknown) => console.error(`[PCO] ${label} sync failed:`, err instanceof Error ? err.message : err));
 }
 
@@ -41,6 +113,9 @@ app.prepare().then(() => {
     cors: { origin: '*', methods: ['GET', 'POST'] },
   });
 
+  // Expose io to server actions (setActiveScene, etc.)
+  setIo(io);
+
   // Send current hardware snapshot to a client the moment it connects
   // so they see real state immediately instead of waiting for the next UDP tick.
   io.on('connection', (socket) => {
@@ -50,14 +125,16 @@ app.prepare().then(() => {
         const ch = Number(chStr) as 1 | 2;
         const cs = recv.channels[ch];
         socket.emit('ssc:update', {
-          receiverIp:    recv.ip,
-          channel:       ch,
-          battery:       cs.battery,
-          mute:          cs.mute,
-          signal:        cs.signal,
-          txConnected:   cs.txConnected,
-          txName:        cs.txName,
-          activeAntenna: cs.activeAntenna,
+          receiverIp:      recv.ip,
+          channel:         ch,
+          battery:         cs.battery,
+          mute:            cs.mute,
+          signal:          cs.signal,
+          af:              cs.af,
+          txConnected:     cs.txConnected,
+          txName:          cs.txName,
+          activeAntenna:   cs.activeAntenna,
+          batteryLifetime: cs.batteryLifetime,
         });
       }
     }
@@ -77,8 +154,8 @@ app.prepare().then(() => {
   }
 
   // ── PCO auto-sync: immediate on startup, then every 5 minutes ──
-  runPcoSync('startup');
-  setInterval(() => runPcoSync('scheduled'), PCO_SYNC_INTERVAL_MS);
+  runPcoSync(io, 'startup');
+  setInterval(() => runPcoSync(io, 'scheduled'), PCO_SYNC_INTERVAL_MS);
 
   // ── Graceful shutdown ──
   const shutdown = () => {

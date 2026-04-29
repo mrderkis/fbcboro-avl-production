@@ -6,6 +6,8 @@ import path from 'path';
 export interface ReceiverConfig {
   ip: string;
   label: string;
+  /** Optional custom names for ch1 and ch2. Defaults to RF(2n-1)/RF(2n). */
+  channelNames?: [string, string];
 }
 
 export interface AppSettings {
@@ -25,8 +27,37 @@ export const DEFAULT_SETTINGS: AppSettings = {
   serviceTypeId:  '22562',
   receivers:      [],
   monitor1RfKeys: ['RF1','RF2','RF3','RF4','RF5','RF6','RF7','RF8'],
-  monitor2RfKeys: ['RF9','RF10','RF11','RF12','RF13','RF14','RF15','RF16'],
+  monitor2RfKeys: ['RF9','RF10','RF11','RF12','MC1','MC2','MC3','ACOUSTIC'],
 };
+
+// ─── Channel map builder ───────────────────────────────────────────────────────
+
+/**
+ * Builds the ip:channel → rfKey map used everywhere.
+ * If RECEIVER_IPS env var is set it drives the IP order; channelNames from
+ * settings.receivers override the auto-generated RF1/RF2... names.
+ */
+export function buildChannelMap(
+  settings: AppSettings,
+  overrideIps?: string,
+): Record<string, string> {
+  const ipList = (overrideIps ?? settings.receivers.map(r => r.ip).join(','))
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const configByIp = new Map(settings.receivers.map(r => [r.ip, r]));
+  const map: Record<string, string> = {};
+
+  ipList.forEach((ip, idx) => {
+    const base = idx * 2 + 1;
+    const cfg  = configByIp.get(ip);
+    map[`${ip}:1`] = cfg?.channelNames?.[0] ?? `RF${base}`;
+    map[`${ip}:2`] = cfg?.channelNames?.[1] ?? `RF${base + 1}`;
+  });
+
+  return map;
+}
 
 const SETTINGS_PATH = path.join(process.cwd(), 'src', 'data', 'settings.json');
 

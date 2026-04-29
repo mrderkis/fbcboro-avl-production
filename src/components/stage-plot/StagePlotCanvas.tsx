@@ -7,8 +7,10 @@ import {
   useCallback,
   useLayoutEffect,
 } from 'react';
+import type { StagePositions, PuckPosition } from '@/lib/stage-positions';
+import { saveScene, migrateDefaultScene } from '@/app/actions/stage';
 
-// ─── SSC socket payload (only fields used here) ───────────────────────────────
+// ─── SSC socket payload ───────────────────────────────────────────────────────
 
 interface SscUpdate {
   receiverIp: string;
@@ -17,22 +19,35 @@ interface SscUpdate {
   battery: number | null;
   signal: number | null;
   txName: string | null;
+  txConnected: boolean;
+  af?: number | null;
+  batteryLifetime?: number | null;
+}
+
+interface SceneChangePayload {
+  sceneId: string;
+  defaultPositions: Record<string, PuckPosition>;
+  scenePositions:   Record<string, PuckPosition>;
 }
 
 // ─── Stage constants ───────────────────────────────────────────────────────────
 
 const STAGE_W = 1920;
 const STAGE_H = 1080;
-const BOX     = 80;
-const GRID    = 20; // snap-to-grid size (px in stage-space)
 
-const STAGING_X    = 40;
-const STAGING_Y    = 24;
-const STAGING_COLS = 12;
-const STAGING_GAP  = BOX + 20;
+// Card dimensions (rounded-rect puck)
+const BOX    = 120; // width & horizontal drag unit
+const PUCK_H =  88; // card height
 
-// v2: keyed by PCO position name (stable week-to-week) instead of RF number
-const POSITIONS_KEY = 'stage-plot-positions-v2';
+const GRID = 20;
+
+const STAGING_X    =  40;
+const STAGING_Y    =  24;
+const STAGING_COLS =  12;
+const STAGING_GAP  = BOX    + 16; // horizontal spacing between cards
+const STAGING_VGAP = PUCK_H + 14; // vertical spacing between card rows
+
+const LEGACY_POSITIONS_KEY = 'stage-plot-positions-v2';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,7 +57,7 @@ type Positions = Record<string, Pos>;
 export interface StageMember {
   id: string;
   name: string;
-  position: string;           // PCO position name, e.g. "Lead Vocal", "Drums"
+  position: string;
   team: 'Vocalists' | 'Band';
   micAssignment: string | null;
 }
@@ -53,30 +68,24 @@ interface Props {
   planTitle: string;
   planDate: string;
   ipChannelToRf: Record<string, string>;
+  initialStagePositions: StagePositions;
 }
 
 // ─── Pure helpers ──────────────────────────────────────────────────────────────
 
-function getPosKey(member: StageMember): string {
-  // Position name is the stable persistence key; it's consistent week-to-week
-  return member.position;
-}
+function getPosKey(m: StageMember): string { return m.position; }
 
-interface MicColors { bg: string; fg: string }
-
-function getMicColors(position: string, team: 'Vocalists' | 'Band'): MicColors {
-  // Color coding only applies to Band — Vocalists are always gold to prevent
-  // "Bass Vocalist" from turning purple
+function getTeamRgb(position: string, team: 'Vocalists' | 'Band'): string {
   if (team === 'Band') {
     const p = position.trim().toLowerCase();
     if (p.includes('eg') || p.includes('electric') || p.includes('acoustic'))
-      return { bg: 'rgba(252,140,140,0.92)', fg: '#2a0000' };
+      return '252, 140, 140';
     if (p.includes('bass') || p.includes('drum'))
-      return { bg: 'rgba(128,0,128,1)',      fg: '#fff'    };
+      return '190, 110, 255';
     if (p.includes('piano') || p.includes('keys'))
-      return { bg: 'rgba(122,251,122,0.95)', fg: '#0a1a00' };
+      return '100, 240, 130';
   }
-  return { bg: 'rgba(255,210,60,0.93)', fg: '#1a1000' };
+  return '255, 210, 60';
 }
 
 function getInitials(name: string): string {
@@ -93,9 +102,7 @@ function formatDate(iso: string): string {
   if (!iso) return '';
   try {
     return new Date(iso).toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric',
+      weekday: 'long', month: 'long', day: 'numeric',
     });
   } catch { return iso; }
 }
@@ -104,24 +111,51 @@ function snapToGrid(v: number): number {
   return Math.round(v / GRID) * GRID;
 }
 
-// Merges saved positions with new members, placing unknowns in the staging area.
-// Does not overwrite any existing saved position.
+function photoUrl(name: string): string | null {
+  const slug = name.toLowerCase().trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '');
+  return slug ? `/photos/${slug}.jpg` : null;
+}
+
+function batteryColor(pct: number | null): string {
+  if (pct === null) return 'rgba(255,255,255,0.12)';
+  if (pct >= 60) return '#10B981';
+  if (pct >= 40) return '#F59E0B';
+  if (pct >= 20) return '#F97316';
+  return '#EF4444';
+}
+
+function formatPositionLabel(position: string, team: 'Vocalists' | 'Band'): string {
+  if (team === 'Vocalists') {
+    const m = position.match(/^(RF\d+)/i);
+    if (m) return m[1];
+  }
+  return position.slice(0, 16);
+}
+
 function mergeWithStaging(members: StageMember[], existing: Positions): Positions {
   const result = { ...existing };
-  let stagingIdx = 0;
-  for (const member of members) {
-    const key = getPosKey(member);
+  let idx = 0;
+  for (const m of members) {
+    const key = getPosKey(m);
     if (!result[key]) {
-      const col = stagingIdx % STAGING_COLS;
-      const row = Math.floor(stagingIdx / STAGING_COLS);
+      const col = idx % STAGING_COLS;
+      const row = Math.floor(idx / STAGING_COLS);
       result[key] = {
         x: STAGING_X + col * STAGING_GAP,
-        y: STAGING_Y + row * STAGING_GAP,
+        y: STAGING_Y + row * STAGING_VGAP,
       };
-      stagingIdx++;
+      idx++;
     }
   }
   return result;
+}
+
+function resolveScenePositions(data: StagePositions, sceneId: string): Positions {
+  const def    = data.scenes['default']?.puckPositions ?? {};
+  const active = data.scenes[sceneId]?.puckPositions   ?? {};
+  return { ...def, ...active };
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -132,21 +166,34 @@ export function StagePlotCanvas({
   planTitle,
   planDate,
   ipChannelToRf,
+  initialStagePositions,
 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
-  const [scale,      setScale]      = useState(1);
-  const [reversed,   setReversed]   = useState(true);
-  const [positions,  setPositions]  = useState<Positions>({});
-  const [selected,   setSelected]   = useState<string | null>(null);
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [scale,           setScale]           = useState(1);
+  const [reversed,        setReversed]        = useState(true);
+  const [positions,       setPositions]       = useState<Positions>({});
+  const [selected,        setSelected]        = useState<string | null>(null);
+  const [hoveredKey,      setHoveredKey]      = useState<string | null>(null);
+  const [activeSceneId,   setActiveSceneId]   = useState(initialStagePositions.activeSceneId);
+  const [sceneTransition, setSceneTransition] = useState(false);
 
-  // Live SSC data keyed by RF number
-  const [muteByRf,    setMuteByRf]    = useState<Record<string, boolean | null>>({});
-  const [batteryByRf, setBatteryByRf] = useState<Record<string, number | null>>({});
-  const [signalByRf,  setSignalByRf]  = useState<Record<string, number | null>>({});
-  const [hwByRf,      setHwByRf]      = useState<Record<string, string | null>>({});
+  const activeSceneIdRef = useRef(activeSceneId);
+  const membersRef       = useRef(members);
+  const positionsRef     = useRef<Positions>({});
+  useEffect(() => { activeSceneIdRef.current = activeSceneId; }, [activeSceneId]);
+  useEffect(() => { membersRef.current = members; }, [members]);
+  useEffect(() => { positionsRef.current = positions; }, [positions]);
+
+  // Live SSC state keyed by RF number
+  const [muteByRf,     setMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [batteryByRf,  setBatteryByRf]  = useState<Record<string, number | null>>({});
+  const [signalByRf,   setSignalByRf]   = useState<Record<string, number | null>>({});
+  const [hwByRf,       setHwByRf]       = useState<Record<string, string | null>>({});
+  const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
+  const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
+  const [txConnByRf,   setTxConnByRf]   = useState<Record<string, boolean>>({});
 
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
@@ -157,6 +204,7 @@ export function StagePlotCanvas({
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
+
       socket.on('ssc:update', (u: SscUpdate) => {
         const rfKey = ipChannelToRfRef.current[`${u.receiverIp}:${u.channel}`];
         if (!rfKey) return;
@@ -164,7 +212,20 @@ export function StagePlotCanvas({
         setBatteryByRf(prev => ({ ...prev, [rfKey]: u.battery }));
         setSignalByRf(prev  => ({ ...prev, [rfKey]: u.signal  }));
         setHwByRf(prev      => ({ ...prev, [rfKey]: u.txName  }));
+        setTxConnByRf(prev  => ({ ...prev, [rfKey]: u.txConnected }));
+        if (u.af != null)              setAfByRf(prev       => ({ ...prev, [rfKey]: u.af! }));
+        if (u.batteryLifetime != null) setLifetimeByRf(prev => ({ ...prev, [rfKey]: u.batteryLifetime! }));
       });
+
+      socket.on('stage:scene-change', (payload: SceneChangePayload) => {
+        const merged = { ...payload.defaultPositions, ...payload.scenePositions };
+        setActiveSceneId(payload.sceneId);
+        activeSceneIdRef.current = payload.sceneId;
+        setSceneTransition(true);
+        setPositions(prev => mergeWithStaging(membersRef.current, { ...prev, ...merged }));
+        setTimeout(() => setSceneTransition(false), 500);
+      });
+
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
@@ -183,21 +244,33 @@ export function StagePlotCanvas({
     return () => obs.disconnect();
   }, []);
 
-  // ── Initial positions from localStorage ──────────────────────────────────────
-  // useEffect (not useLayoutEffect) runs after hydration — no SSR mismatch
+  // ── Initial positions ─────────────────────────────────────────────────────────
   useEffect(() => {
-    let saved: Positions = {};
+    const serverPos    = resolveScenePositions(initialStagePositions, initialStagePositions.activeSceneId);
+    const hasServerData = Object.keys(serverPos).length > 0;
+
+    if (hasServerData) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPositions(mergeWithStaging(members, serverPos));
+      return;
+    }
+
+    let legacy: Positions = {};
     try {
-      const raw = localStorage.getItem(POSITIONS_KEY);
-      if (raw) saved = JSON.parse(raw) as Positions;
+      const raw = localStorage.getItem(LEGACY_POSITIONS_KEY);
+      if (raw) legacy = JSON.parse(raw) as Positions;
     } catch { /* ignore */ }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPositions(mergeWithStaging(members, saved));
-  // Intentionally empty: runs once after mount to read browser localStorage
+
+    if (Object.keys(legacy).length > 0) {
+      migrateDefaultScene(legacy).catch(() => {});
+      localStorage.removeItem(LEGACY_POSITIONS_KEY);
+    }
+
+    setPositions(mergeWithStaging(members, legacy));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── New member detection — add latecomers to staging without disturbing saved spots
+  // ── New-member detection ──────────────────────────────────────────────────────
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPositions(prev => mergeWithStaging(members, prev));
@@ -231,6 +304,7 @@ export function StagePlotCanvas({
       };
 
       if (stageRef.current) stageRef.current.style.cursor = 'grabbing';
+      setSceneTransition(false);
       setSelected(posKey);
     },
     [positions],
@@ -240,20 +314,15 @@ export function StagePlotCanvas({
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!drag.current) return;
       const { posKey, startClientX, startClientY, origX, origY } = drag.current;
-
       const dxStage = (e.clientX - startClientX) / scale;
       const dyStage = (e.clientY - startClientY) / scale;
-
-      // In reversed mode the display is flipped 180°:
-      // moving right (+dxStage) decreases base.x, which increases displayX. ✓
       const newX = reversed ? origX - dxStage : origX + dxStage;
       const newY = reversed ? origY - dyStage : origY + dyStage;
-
       setPositions(prev => ({
         ...prev,
         [posKey]: {
-          x: snapToGrid(Math.max(0, Math.min(STAGE_W - BOX, newX))),
-          y: snapToGrid(Math.max(0, Math.min(STAGE_H - BOX, newY))),
+          x: snapToGrid(Math.max(0, Math.min(STAGE_W - BOX,    newX))),
+          y: snapToGrid(Math.max(0, Math.min(STAGE_H - PUCK_H, newY))),
         },
       }));
     },
@@ -264,41 +333,42 @@ export function StagePlotCanvas({
     if (!drag.current) return;
     drag.current = null;
     if (stageRef.current) stageRef.current.style.cursor = '';
-    setPositions(prev => {
-      try { localStorage.setItem(POSITIONS_KEY, JSON.stringify(prev)); }
-      catch { /* quota exceeded or private browsing */ }
-      return prev;
-    });
+    saveScene(activeSceneIdRef.current, positionsRef.current).catch(() => {});
   }, []);
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div className="w-full select-none">
       <style>{`
-        @keyframes redPulse {
-          0%, 100% { box-shadow: 0 0 6px rgba(220,38,38,0.3), 0 0 0 2px rgba(220,38,38,0.6); }
-          50%       { box-shadow: 0 0 22px rgba(220,38,38,1),  0 0 0 3px rgba(220,38,38,1);   }
+        @keyframes breathe {
+          0%, 100% { box-shadow: 0 0 8px 2px rgba(16,185,129,0.12); }
+          50%       { box-shadow: 0 0 28px 8px rgba(16,185,129,0.32); }
+        }
+        @keyframes mutePulse {
+          0%, 100% { box-shadow: 0 0 10px 3px rgba(239,68,68,0.4), 0 0 30px rgba(239,68,68,0.15); }
+          50%       { box-shadow: 0 0 22px 6px rgba(239,68,68,0.7), 0 0 50px rgba(239,68,68,0.3); }
+        }
+        @keyframes lowBattPulse {
+          0%, 100% { box-shadow: 0 0 8px 2px rgba(239,68,68,0.3); }
+          50%       { box-shadow: 0 0 20px 5px rgba(239,68,68,0.65); }
         }
       `}</style>
 
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-3 px-1">
         <div>
-          {planTitle && (
-            <h2 className="text-white font-semibold text-lg leading-tight">{planTitle}</h2>
-          )}
-          {planDate && (
-            <p className="text-zinc-400 text-sm mt-0.5">{formatDate(planDate)}</p>
-          )}
+          {planTitle && <h2 className="text-white font-semibold text-lg leading-tight">{planTitle}</h2>}
+          {planDate  && <p className="text-zinc-400 text-sm mt-0.5">{formatDate(planDate)}</p>}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          {activeSceneId !== 'default' && (
+            <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-900 text-indigo-300 border border-indigo-700 font-medium">
+              Scene: {activeSceneId}
+            </span>
+          )}
           <button
             onClick={() => setSelected(null)}
-            className={`text-xs px-2.5 py-1.5 rounded-lg transition-colors ${
-              selected
-                ? 'bg-zinc-700 text-zinc-200 hover:bg-zinc-600'
-                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
-            }`}
+            className={`text-xs px-2.5 py-1.5 rounded-lg transition-colors ${selected ? 'bg-zinc-700 text-zinc-200 hover:bg-zinc-600' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
             disabled={!selected}
           >
             Clear
@@ -329,7 +399,7 @@ export function StagePlotCanvas({
             backgroundImage:    `url('${stageImage}')`,
             backgroundSize:     'cover',
             backgroundPosition: 'center',
-            backgroundColor:    '#0d0d0d',
+            backgroundColor:    '#08080f',
             touchAction:        'none',
           }}
           onPointerDown={handlePointerDown}
@@ -338,102 +408,91 @@ export function StagePlotCanvas({
           onPointerLeave={handlePointerUp}
         >
           {/* Gradient veil */}
-          <div
-            style={{
-              position:      'absolute',
-              inset:          0,
-              background:    'linear-gradient(180deg,rgba(0,0,0,0.55) 0%,rgba(0,0,0,0.15) 45%,rgba(0,0,0,0.45) 100%)',
-              pointerEvents: 'none',
-              zIndex:         0,
-            }}
-          />
+          <div style={{
+            position: 'absolute', inset: 0,
+            background: 'linear-gradient(180deg,rgba(0,0,0,0.6) 0%,rgba(0,0,0,0.1) 45%,rgba(0,0,0,0.5) 100%)',
+            pointerEvents: 'none', zIndex: 0,
+          }} />
 
-          {/* No-image label */}
+          {/* No-image watermark */}
           {!stageImage && (
-            <span
-              style={{
-                position:      'absolute',
-                bottom:         24,
-                left:          '50%',
-                transform:     'translateX(-50%)',
-                color:         'rgba(255,255,255,0.12)',
-                fontSize:       64,
-                fontWeight:     700,
-                letterSpacing: '0.2em',
-                pointerEvents: 'none',
-                userSelect:    'none',
-                zIndex:         0,
-              }}
-            >
+            <span style={{
+              position: 'absolute', bottom: 24, left: '50%',
+              transform: 'translateX(-50%)',
+              color: 'rgba(255,255,255,0.08)', fontSize: 64, fontWeight: 700,
+              letterSpacing: '0.2em', pointerEvents: 'none', userSelect: 'none', zIndex: 0,
+            }}>
               STAGE
             </span>
           )}
 
           {/* Staging area label */}
-          <div
-            style={{
-              position:      'absolute',
-              top:            4,
-              left:          '50%',
-              transform:     'translateX(-50%)',
-              background:    'rgba(0,0,0,0.5)',
-              color:         'rgba(255,255,255,0.28)',
-              fontSize:       11,
-              padding:       '3px 14px',
-              borderRadius:   20,
-              pointerEvents: 'none',
-              letterSpacing: '0.1em',
-              whiteSpace:    'nowrap',
-              zIndex:         1,
-            }}
-          >
-            STAGING AREA — drag pucks to their positions
+          <div style={{
+            position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)',
+            background: 'rgba(0,0,0,0.5)', color: 'rgba(255,255,255,0.25)', fontSize: 11,
+            padding: '3px 14px', borderRadius: 20, pointerEvents: 'none',
+            letterSpacing: '0.1em', whiteSpace: 'nowrap', zIndex: 1,
+          }}>
+            STAGING AREA — drag cards to their positions
           </div>
 
-          {/* Pucks */}
+          {/* ── Pucks ─────────────────────────────────────────────────────────── */}
           {members.map(member => {
-            const posKey   = getPosKey(member);
-            const base     = positions[posKey] ?? { x: STAGING_X, y: STAGING_Y };
-            const displayX = reversed ? STAGE_W - base.x - BOX : base.x;
-            const displayY = reversed ? STAGE_H - base.y - BOX : base.y;
+            const posKey = getPosKey(member);
+            const base   = positions[posKey] ?? { x: STAGING_X, y: STAGING_Y };
+            const displayX = reversed ? STAGE_W - base.x - BOX    : base.x;
+            const displayY = reversed ? STAGE_H - base.y - PUCK_H : base.y;
 
-            const { bg, fg } = getMicColors(member.position, member.team);
+            const rfKey   = member.micAssignment;
+            const isMuted = rfKey ? muteByRf[rfKey]      === true : false;
+            const battery = rfKey ? (batteryByRf[rfKey]  ?? null) : null;
+            const signal  = rfKey ? (signalByRf[rfKey]   ?? null) : null;
+            const hwName  = rfKey ? (hwByRf[rfKey]       ?? null) : null;
+            const af      = rfKey ? (afByRf[rfKey]       ?? 0)    : 0;
+            const lifetime = rfKey ? (lifetimeByRf[rfKey] ?? null) : null;
+            const txConn  = rfKey ? (txConnByRf[rfKey]   ?? true) : false;
+
+            const isOffline  = !!rfKey && !txConn;
+            const isLowBatt  = battery !== null && battery < 15;
+            const isLive     = !!rfKey && txConn && !isMuted;
+            const isActive   = isLive && signal !== null && signal > 10;
             const isSelected = selected   === posKey;
             const isHovered  = hoveredKey === posKey;
+            const isMismatch = !!(hwName && hwName.toLowerCase().trim() !== member.name.toLowerCase().trim());
 
-            // Live SSC state
-            const rfKey      = member.micAssignment;
-            const isMuted    = rfKey ? muteByRf[rfKey]    === true : false;
-            const battery    = rfKey ? (batteryByRf[rfKey] ?? null) : null;
-            const signal     = rfKey ? (signalByRf[rfKey]  ?? null) : null;
-            const hwName     = rfKey ? (hwByRf[rfKey]      ?? null) : null;
-
-            const isLowBattery = battery !== null && battery < 15;
-            // Active: mic is on, has signal, not muted
-            const isActive     = !!(rfKey && !isMuted && signal !== null && signal > 10);
-            const isMismatch   = !!(hwName && hwName.toLowerCase().trim() !== member.name.toLowerCase().trim());
-
+            const teamRgb  = getTeamRgb(member.position, member.team);
+            const battClr  = batteryColor(battery);
+            const photo    = member.name ? photoUrl(member.name) : null;
             const initials = getInitials(member.name);
-            const label    = rfKey ?? member.position.toUpperCase();
 
-            // Build puck styles from priority: selected > low-battery > active > normal
-            const border = isSelected
-              ? '3px solid #fff'
-              : isLowBattery
-              ? '2px solid rgba(220,38,38,0.9)'
-              : '2px solid rgba(0,0,0,0.22)';
+            const auraExpand  = af * 0.3;
+            const auraOpacity = isLive ? 0.08 + (af / 100) * 0.42 : 0;
 
-            const boxShadow = isSelected
-              ? '0 0 0 4px rgba(255,255,255,0.28), 0 4px 16px rgba(0,0,0,0.65)'
-              : isLowBattery
-              ? undefined                            // @keyframes redPulse handles this
+            const puckShadow = isMuted
+              ? undefined
+              : isSelected
+              ? '0 0 0 3px rgba(255,255,255,0.3), 0 6px 24px rgba(0,0,0,0.8)'
+              : isLowBatt
+              ? undefined
               : isActive
-              ? '0 0 0 3px rgba(255,255,255,0.85), 0 0 28px rgba(255,255,255,0.5), 0 2px 8px rgba(0,0,0,0.6)'
-              : '0 2px 8px rgba(0,0,0,0.55)';
+              ? `0 0 ${10 + af * 0.15}px ${2 + af * 0.05}px rgba(${teamRgb},0.22), 0 4px 20px rgba(0,0,0,0.7)`
+              : '0 4px 20px rgba(0,0,0,0.7)';
 
-            const animation = !isSelected && isLowBattery
-              ? 'redPulse 1.2s ease-in-out infinite'
+            const puckAnimation = isMuted
+              ? 'mutePulse 1.8s ease-in-out infinite'
+              : isLowBatt && !isSelected
+              ? 'lowBattPulse 1.2s ease-in-out infinite'
+              : isActive && !isSelected
+              ? 'breathe 3.5s ease-in-out infinite'
               : undefined;
+
+            const puckBorder = isMuted
+              ? '2px solid rgba(239,68,68,0.95)'
+              : isSelected
+              ? '2px solid rgba(255,255,255,0.75)'
+              : isOffline
+              ? '1px solid rgba(255,255,255,0.06)'
+              : '1px solid rgba(255,255,255,0.11)';
 
             return (
               <div
@@ -442,194 +501,302 @@ export function StagePlotCanvas({
                 onMouseEnter={() => setHoveredKey(posKey)}
                 onMouseLeave={() => setHoveredKey(null)}
                 style={{
-                  position:       'absolute',
-                  left:            0,
-                  top:             0,
-                  width:           BOX,
-                  height:          BOX,
-                  transform:      `translate(${displayX}px, ${displayY}px)`,
-                  backgroundColor: bg,
-                  borderRadius:   '50%',
-                  display:        'flex',
-                  flexDirection:  'column',
-                  alignItems:     'center',
-                  justifyContent: 'center',
-                  cursor:         'grab',
-                  userSelect:     'none',
-                  border,
-                  boxShadow,
-                  animation,
-                  zIndex:          isSelected ? 10 : isHovered ? 8 : 2,
-                  overflow:       'visible', // allow tooltip to extend beyond circle
+                  position:   'absolute',
+                  left:        0,
+                  top:         0,
+                  width:       BOX,
+                  height:      PUCK_H,
+                  transform:  `translate(${displayX}px, ${displayY}px)`,
+                  transition:  sceneTransition
+                    ? 'transform 400ms cubic-bezier(0.34,1.56,0.64,1)'
+                    : undefined,
+                  willChange:  sceneTransition ? 'transform' : undefined,
+                  cursor:     'grab',
+                  userSelect: 'none',
+                  zIndex:      isSelected ? 10 : isHovered ? 8 : 2,
+                  overflow:   'visible',
                 }}
               >
-                {/* Initials */}
-                <span
-                  style={{
-                    fontSize:      22,
-                    fontWeight:    700,
-                    color:         fg,
-                    lineHeight:    1,
-                    letterSpacing: '-0.5px',
+                {/* Aura glow — AF-reactive, soft ellipse behind card */}
+                {auraOpacity > 0 && (
+                  <div style={{
+                    position:      'absolute',
+                    left:          -(auraExpand / 2),
+                    top:           -(auraExpand / 2),
+                    width:          BOX    + auraExpand,
+                    height:         PUCK_H + auraExpand,
+                    borderRadius:   20,
+                    background:    `radial-gradient(ellipse, rgba(${teamRgb},${auraOpacity.toFixed(2)}) 0%, transparent 70%)`,
                     pointerEvents: 'none',
-                  }}
-                >
-                  {initials}
-                </span>
-
-                {/* RF / position label */}
-                <span
-                  style={{
-                    fontSize:      10,
-                    fontWeight:    600,
-                    color:         fg,
-                    opacity:       0.82,
-                    marginTop:     2,
-                    pointerEvents: 'none',
-                    maxWidth:      BOX - 6,
-                    overflow:      'hidden',
-                    textOverflow:  'ellipsis',
-                    whiteSpace:    'nowrap',
-                    textAlign:     'center',
-                  }}
-                >
-                  {label}
-                </span>
-
-                {/* Mute overlay */}
-                {isMuted && (
-                  <div
-                    style={{
-                      position:        'absolute',
-                      inset:            0,
-                      borderRadius:    '50%',
-                      backgroundColor: 'rgba(220,38,38,0.82)',
-                      display:         'flex',
-                      alignItems:      'center',
-                      justifyContent:  'center',
-                      pointerEvents:   'none',
-                    }}
-                  >
-                    <svg width="38" height="38" viewBox="0 0 38 38" fill="none">
-                      <line x1="10" y1="10" x2="28" y2="28" stroke="white" strokeWidth="4" strokeLinecap="round"/>
-                      <line x1="28" y1="10" x2="10" y2="28" stroke="white" strokeWidth="4" strokeLinecap="round"/>
-                    </svg>
-                  </div>
+                    transition:    'all 120ms ease-out',
+                    zIndex:         0,
+                  }} />
                 )}
 
-                {/* Mute status dot — green = live, red = muted */}
-                {rfKey && (
-                  <div
-                    style={{
-                      position:        'absolute',
-                      top:              6,
-                      right:            6,
-                      width:            10,
-                      height:           10,
-                      borderRadius:    '50%',
-                      backgroundColor: isMuted ? 'rgba(220,38,38,0.95)' : 'rgba(34,197,94,0.95)',
-                      border:          '1.5px solid rgba(0,0,0,0.35)',
-                      pointerEvents:   'none',
-                      zIndex:           30,
-                    }}
-                  />
-                )}
+                {/* ── Card body ── */}
+                <div style={{
+                  position:             'relative',
+                  width:                 BOX,
+                  height:                PUCK_H,
+                  borderRadius:          12,
+                  overflow:             'hidden',
+                  background:            isMuted
+                    ? 'rgba(28, 4, 4, 0.90)'
+                    : isOffline
+                    ? 'rgba(12, 12, 18, 0.78)'
+                    : 'rgba(6, 10, 22, 0.86)',
+                  backdropFilter:       'blur(12px)',
+                  WebkitBackdropFilter: 'blur(12px)',
+                  border:                puckBorder,
+                  boxShadow:             puckShadow,
+                  animation:             puckAnimation,
+                  display:              'flex',
+                  flexDirection:        'column',
+                  zIndex:                1,
+                }}>
 
-                {/* Battery — 4-segment vertical bar chart (left of puck) */}
-                {battery !== null && (
-                  <div
-                    style={{
-                      position:      'absolute',
-                      left:          -14,
-                      top:           '50%',
-                      transform:     'translateY(-50%)',
-                      display:       'flex',
-                      flexDirection: 'column-reverse',
-                      gap:            2,
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    {([0, 25, 50, 75] as const).map((threshold, seg) => {
-                      const filled = battery > threshold;
-                      const color  = battery < 15 ? 'rgba(220,38,38,0.9)'
-                                   : battery < 40 ? 'rgba(245,158,11,0.9)'
-                                   : 'rgba(34,197,94,0.9)';
-                      return (
-                        <div
-                          key={seg}
-                          style={{
-                            width:           6,
-                            height:          8,
-                            borderRadius:    1,
-                            backgroundColor: filled ? color : 'rgba(255,255,255,0.14)',
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
+                  {/* Team color accent bar */}
+                  <div style={{
+                    height:     2,
+                    flexShrink: 0,
+                    background: `linear-gradient(90deg, rgba(${teamRgb},0.9) 0%, rgba(${teamRgb},0.2) 100%)`,
+                  }} />
 
-                {/* Signal — 3-segment staircase bars (right of puck) */}
-                {signal !== null && (
-                  <div
-                    style={{
-                      position:   'absolute',
-                      right:      -22,
-                      bottom:      8,
-                      display:    'flex',
-                      alignItems: 'flex-end',
-                      gap:         2,
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    {([8, 14, 20] as const).map((h, seg) => {
-                      const filled = signal > seg * 34;
-                      const color  = signal >= 67 ? 'rgba(34,197,94,0.9)'
-                                   : signal >= 34 ? 'rgba(245,158,11,0.9)'
-                                   : 'rgba(220,38,38,0.9)';
-                      return (
-                        <div
-                          key={seg}
-                          style={{
-                            width:           5,
-                            height:          h,
-                            borderRadius:    1,
-                            backgroundColor: filled ? color : 'rgba(255,255,255,0.14)',
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
+                  {/* Photo background */}
+                  {photo && (
+                    <div style={{
+                      position:           'absolute',
+                      inset:               0,
+                      backgroundImage:    `url('${photo}')`,
+                      backgroundSize:     'cover',
+                      backgroundPosition: 'center top',
+                      opacity:             0.08,
+                      filter:             'saturate(0.2) brightness(0.5)',
+                      pointerEvents:      'none',
+                    }} />
+                  )}
 
-                {/* Hardware name tooltip on hover */}
-                {isHovered && hwName && (
-                  <div
-                    style={{
-                      position:   'absolute',
-                      top:         BOX + 8,
-                      left:       '50%',
-                      transform:  'translateX(-50%)',
-                      background: 'rgba(10,10,10,0.95)',
-                      border:     `1px solid ${isMismatch ? 'rgba(245,158,11,0.6)' : 'rgba(255,255,255,0.1)'}`,
-                      borderRadius: 8,
-                      padding:    '6px 10px',
-                      minWidth:    130,
-                      textAlign:  'center',
-                      pointerEvents: 'none',
-                      zIndex:      100,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <div style={{ fontSize: 9, color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em', marginBottom: 3, textTransform: 'uppercase' }}>
-                      Hardware Name
+                  {isOffline ? (
+                    /* ── Offline state ── */
+                    <div style={{
+                      flex:           1,
+                      display:        'flex',
+                      flexDirection:  'column',
+                      alignItems:     'center',
+                      justifyContent: 'center',
+                      pointerEvents:  'none',
+                    }}>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: 'rgba(255,255,255,0.18)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+                        NO LINK
+                      </div>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: 'rgba(255,255,255,0.07)', marginTop: 2, letterSpacing: '-0.5px' }}>
+                        {initials}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {/* ── Top row: RF key + battery % ── */}
+                      <div style={{
+                        display:        'flex',
+                        justifyContent: 'space-between',
+                        alignItems:     'center',
+                        padding:        '4px 8px 0',
+                        flexShrink:      0,
+                        position:       'relative',
+                        zIndex:          1,
+                        pointerEvents:  'none',
+                      }}>
+                        <span style={{
+                          fontSize:    10,
+                          fontWeight:  700,
+                          color:       '#00D4FF',
+                          fontFamily: 'ui-monospace, monospace',
+                          letterSpacing: '0.05em',
+                          overflow:    'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace:  'nowrap',
+                          maxWidth:    (BOX / 2) - 10,
+                        }}>
+                          {rfKey ?? '—'}
+                        </span>
+                        {battery !== null && (
+                          <span style={{
+                            fontSize:    10,
+                            fontWeight:  700,
+                            color:       battClr,
+                            fontFamily: 'ui-monospace, monospace',
+                          }}>
+                            {battery}%
+                          </span>
+                        )}
+                      </div>
+
+                      {/* ── Hero name / initials ── */}
+                      <div style={{
+                        flex:           1,
+                        display:        'flex',
+                        alignItems:     'center',
+                        justifyContent: 'center',
+                        padding:        '0 8px',
+                        position:       'relative',
+                        zIndex:          1,
+                        pointerEvents:  'none',
+                      }}>
+                        <div style={{ textAlign: 'center' }}>
+                          <div style={{
+                            fontSize:      hwName ? 16 : 22,
+                            fontWeight:    800,
+                            color:         isMuted ? 'rgba(239,68,68,0.9)' : '#fff',
+                            letterSpacing: '-0.3px',
+                            lineHeight:     1.1,
+                            textShadow:    isMuted ? '0 0 10px rgba(239,68,68,0.7)' : undefined,
+                            overflow:      'hidden',
+                            textOverflow:  'ellipsis',
+                            whiteSpace:    'nowrap',
+                            maxWidth:       BOX - 16,
+                          }}>
+                            {hwName?.slice(0, 8) ?? initials}
+                          </div>
+                          <div style={{
+                            fontSize:      12,
+                            color:         `rgba(${teamRgb},0.65)`,
+                            letterSpacing: '0.04em',
+                            marginTop:     2,
+                            overflow:      'hidden',
+                            textOverflow:  'ellipsis',
+                            whiteSpace:    'nowrap',
+                            maxWidth:       BOX - 16,
+                          }}>
+                            {formatPositionLabel(member.position, member.team)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* ── Bottom: battery bar + signal bar ── */}
+                      <div style={{
+                        padding:       '0 8px 7px',
+                        flexShrink:     0,
+                        display:       'flex',
+                        flexDirection: 'column',
+                        gap:            3,
+                        position:      'relative',
+                        zIndex:         1,
+                        pointerEvents: 'none',
+                      }}>
+                        {battery !== null && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                            {/* Battery fill bar */}
+                            <div style={{
+                              flex:         1,
+                              height:       5,
+                              background:  'rgba(255,255,255,0.08)',
+                              borderRadius: 3,
+                              overflow:    'hidden',
+                            }}>
+                              <div style={{
+                                height:       '100%',
+                                width:        `${battery}%`,
+                                background:    battClr,
+                                borderRadius:  3,
+                                transition:   'width 0.8s ease, background-color 0.6s ease',
+                              }} />
+                            </div>
+                            {/* Lifetime readout */}
+                            {lifetime !== null && (
+                              <span style={{
+                                fontSize:    9,
+                                fontWeight:  700,
+                                color:       battClr,
+                                fontFamily: 'ui-monospace, monospace',
+                                lineHeight:  1,
+                                flexShrink:  0,
+                                opacity:     0.9,
+                              }}>
+                                {lifetime}m
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Signal fill bar */}
+                        {signal !== null && (
+                          <div style={{
+                            height:       4,
+                            background:  'rgba(0,212,255,0.12)',
+                            borderRadius: 2,
+                            overflow:    'hidden',
+                          }}>
+                            <div style={{
+                              height:       '100%',
+                              width:        `${signal}%`,
+                              background:  'rgba(0,212,255,0.75)',
+                              borderRadius: 2,
+                              transition:  'width 0.4s ease',
+                            }} />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Mute overlay */}
+                      {isMuted && (
+                        <div style={{
+                          position:       'absolute',
+                          inset:           0,
+                          display:        'flex',
+                          alignItems:     'center',
+                          justifyContent: 'center',
+                          pointerEvents:  'none',
+                          zIndex:          4,
+                        }}>
+                          <span style={{
+                            fontSize:      14,
+                            fontWeight:    900,
+                            letterSpacing: '0.14em',
+                            color:         '#EF4444',
+                            textShadow:   '0 0 10px rgba(239,68,68,0.95), 0 0 24px rgba(239,68,68,0.5)',
+                            textTransform: 'uppercase',
+                          }}>
+                            MUTE
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Hover tooltip */}
+                {isHovered && (hwName || rfKey) && (
+                  <div style={{
+                    position:             'absolute',
+                    top:                   PUCK_H + 10,
+                    left:                 '50%',
+                    transform:            'translateX(-50%)',
+                    background:           'rgba(4, 8, 18, 0.96)',
+                    backdropFilter:       'blur(8px)',
+                    WebkitBackdropFilter: 'blur(8px)',
+                    border:               `1px solid ${isMismatch ? 'rgba(245,158,11,0.6)' : 'rgba(0,212,255,0.18)'}`,
+                    borderRadius:          8,
+                    padding:              '6px 10px',
+                    minWidth:              130,
+                    textAlign:            'center',
+                    pointerEvents:        'none',
+                    zIndex:                100,
+                    whiteSpace:           'nowrap',
+                  }}>
+                    <div style={{ fontSize: 9, color: 'rgba(0,212,255,0.55)', letterSpacing: '0.1em', marginBottom: 3, textTransform: 'uppercase' }}>
+                      Hardware
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: isMismatch ? '#f59e0b' : '#fff' }}>
-                      {hwName}
+                      {hwName ?? '—'}
                     </div>
                     {isMismatch && (
                       <div style={{ fontSize: 9, color: 'rgba(245,158,11,0.7)', marginTop: 3 }}>
                         PCO: {member.name}
+                      </div>
+                    )}
+                    {battery !== null && (
+                      <div style={{ fontSize: 8, color: battClr, marginTop: 4, fontFamily: 'monospace' }}>
+                        {battery}% {lifetime !== null ? `· ${lifetime}m` : ''}
                       </div>
                     )}
                   </div>
@@ -639,29 +806,27 @@ export function StagePlotCanvas({
           })}
 
           {/* View indicator */}
-          <div
-            style={{
-              position:      'absolute',
-              bottom:         14,
-              left:          '50%',
-              transform:     'translateX(-50%)',
-              background:    'rgba(0,0,0,0.45)',
-              color:         'rgba(255,255,255,0.45)',
-              fontSize:       12,
-              padding:       '4px 14px',
-              borderRadius:   20,
-              pointerEvents: 'none',
-              letterSpacing: '0.07em',
-              whiteSpace:    'nowrap',
-              zIndex:         1,
-            }}
-          >
+          <div style={{
+            position:      'absolute',
+            bottom:         14,
+            left:          '50%',
+            transform:     'translateX(-50%)',
+            background:    'rgba(0,0,0,0.45)',
+            color:         'rgba(255,255,255,0.38)',
+            fontSize:       12,
+            padding:       '4px 14px',
+            borderRadius:   20,
+            pointerEvents: 'none',
+            letterSpacing: '0.07em',
+            whiteSpace:    'nowrap',
+            zIndex:         1,
+          }}>
             {reversed ? '🎤 STAGE VIEW — audience is in front of you' : '🎭 AUDIENCE VIEW'}
           </div>
         </div>
       </div>
 
-      {/* Legend — grouped by team */}
+      {/* Legend */}
       <div className="mt-3 px-1 space-y-1.5">
         {(['Vocalists', 'Band'] as const).map(team => {
           const teamMembers = members.filter(m => m.team === team);
