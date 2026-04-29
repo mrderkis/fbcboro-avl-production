@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "activeSceneId": "default",
+  "scenes": {
+    "default": {
+      "id": "default",
+      "label": "Default Layout",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 640,
+          "y": 520
+        },
+        "RF2 - FRONTLINE": {
+          "x": 420,
+          "y": 220
+        },
+        "RF3 - FRONTLINE": {
+          "x": 220,
+          "y": 460
+        },
+        "RF4 - FRONTLINE": {
+          "x": 380,
+          "y": 360
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 480,
+          "y": 440
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1160,
+          "y": 760
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 720,
+          "y": 240
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1240,
+          "y": 540
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 440,
+          "y": 780
+        },
+        "Acoustic": {
+          "x": 920,
+          "y": 320
+        },
+        "Bass Guitar": {
+          "x": 1100,
+          "y": 300
+        },
+        "Drums": {
+          "x": 1340,
+          "y": 320
+        },
+        "EG1": {
+          "x": 1200,
+          "y": 920
+        },
+        "EG2": {
+          "x": 260,
+          "y": 700
+        },
+        "Keys": {
+          "x": 780,
+          "y": 660
+        },
+        "Piano": {
+          "x": 1580,
+          "y": 940
+        }
+      }
+    }
+  },
+  "stageAssets": []
+}

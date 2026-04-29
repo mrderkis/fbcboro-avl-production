@@ -1,0 +1,130 @@
+{
+  "planId": "88347587",
+  "planTitle": "- Dr. John",
+  "planDate": "2026-05-03T08:15:00Z",
+  "lastSynced": "2026-04-29T21:03:54.740Z",
+  "vocalists": [
+    {
+      "id": "1293809310",
+      "name": "Jeff Brazell",
+      "team": "Vocalists",
+      "position": "RF1 - FRONTLINE",
+      "micAssignment": "RF1",
+      "status": "C"
+    },
+    {
+      "id": "1294989031",
+      "name": "Natalie von Waldner",
+      "team": "Vocalists",
+      "position": "RF2 - FRONTLINE",
+      "micAssignment": "RF2",
+      "status": "C"
+    },
+    {
+      "id": "1294989131",
+      "name": "Jordan Mathis",
+      "team": "Vocalists",
+      "position": "RF3 - FRONTLINE",
+      "micAssignment": "RF3",
+      "status": "C"
+    },
+    {
+      "id": "1301242140",
+      "name": "Hannah Bowers",
+      "team": "Vocalists",
+      "position": "RF4 - FRONTLINE",
+      "micAssignment": "RF4",
+      "status": "C"
+    },
+    {
+      "id": "1301244242",
+      "name": "Wendy Hitchcock",
+      "team": "Vocalists",
+      "position": "RF5 - BGV - SOPRANO",
+      "micAssignment": "RF5",
+      "status": "C"
+    },
+    {
+      "id": "1301242754",
+      "name": "Olivia Riner",
+      "team": "Vocalists",
+      "position": "RF6 - BGV - ALTO",
+      "micAssignment": "RF6",
+      "status": "C"
+    },
+    {
+      "id": "1301243251",
+      "name": "Bo Fennell",
+      "team": "Vocalists",
+      "position": "RF7 - BGV - TENOR",
+      "micAssignment": "RF7",
+      "status": "C"
+    },
+    {
+      "id": "1301339560",
+      "name": "Bill Crawford",
+      "team": "Vocalists",
+      "position": "RF8 - BGV - BASS",
+      "micAssignment": "RF8",
+      "status": "C"
+    }
+  ],
+  "band": [
+    {
+      "id": "1298130902",
+      "name": "Gabe Thrift",
+      "team": "Band",
+      "position": "Acoustic",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1294942876",
+      "name": "Paul Reaves",
+      "team": "Band",
+      "position": "Bass Guitar",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1295066514",
+      "name": "Aaron Newton",
+      "team": "Band",
+      "position": "Drums",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1298131201",
+      "name": "Cade Patterson",
+      "team": "Band",
+      "position": "EG1",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1294942741",
+      "name": "Riley Loyd",
+      "team": "Band",
+      "position": "EG2",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1294967997",
+      "name": "Makensie Carpenter",
+      "team": "Band",
+      "position": "Keys",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1294967883",
+      "name": "Reese Hancock",
+      "team": "Band",
+      "position": "Piano",
+      "micAssignment": null,
+      "status": "C"
+    }
+  ]
+}

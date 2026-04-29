@@ -1,0 +1,17 @@
+{
+  "pcoAppId": "",
+  "pcoSecret": "",
+  "serviceTypeId": "22562",
+  "receivers": [
+    { "ip": "192.168.7.11", "label": "" },
+    { "ip": "192.168.7.12", "label": "" },
+    { "ip": "192.168.7.13", "label": "" },
+    { "ip": "192.168.7.14", "label": "" },
+    { "ip": "192.168.7.15", "label": "" },
+    { "ip": "192.168.7.16", "label": "" },
+    { "ip": "192.168.7.17", "label": "", "channelNames": ["MC1", "MC2"] },
+    { "ip": "192.168.7.18", "label": "", "channelNames": ["MC3", "ACOUSTIC"] }
+  ],
+  "monitor1RfKeys": ["RF1", "RF2", "RF3", "RF4", "RF5", "RF6", "RF7", "RF8"],
+  "monitor2RfKeys": ["RF9", "RF10", "RF11", "RF12", "MC1", "MC2", "MC3", "ACOUSTIC"]
+}
