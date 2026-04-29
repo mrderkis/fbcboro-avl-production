@@ -2,7 +2,7 @@ import { readdir, stat } from 'fs/promises';
 import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
-import { readSettings, buildChannelMap } from '@/lib/settings';
+import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
@@ -41,6 +41,7 @@ export default async function Monitor1Page() {
   const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
 
   const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
+  const freqMap       = buildFrequencyMap(settings, process.env.RECEIVER_IPS);
   const RF_KEYS = [...new Set(Object.values(ipChannelToRf))];
 
   type PoolShape = Partial<DataPool> & { hardwareNames?: Record<string, string> };
@@ -76,6 +77,7 @@ export default async function Monitor1Page() {
       signal:        null,
       txConnected:   true,
       activeAntenna: null,
+      frequency:     freqMap[rfKey]       ?? null,
       receiverIp:    ipCh?.ip ?? null,
       receiverCh:    ipCh?.ch ?? null,
     };

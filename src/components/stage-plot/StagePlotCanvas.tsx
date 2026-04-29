@@ -69,6 +69,9 @@ interface Props {
   planDate: string;
   ipChannelToRf: Record<string, string>;
   initialStagePositions: StagePositions;
+  fullscreen?: boolean;
+  initialReversed?: boolean;
+  photoMap?: Record<string, string>;
 }
 
 // ─── Pure helpers ──────────────────────────────────────────────────────────────
@@ -88,15 +91,6 @@ function getTeamRgb(position: string, team: 'Vocalists' | 'Band'): string {
   return '255, 210, 60';
 }
 
-function getInitials(name: string): string {
-  return name
-    .split(/[\s-]+/)
-    .map(n => n[0] ?? '')
-    .filter(Boolean)
-    .join('')
-    .toUpperCase()
-    .slice(0, 3);
-}
 
 function formatDate(iso: string): string {
   if (!iso) return '';
@@ -111,11 +105,13 @@ function snapToGrid(v: number): number {
   return Math.round(v / GRID) * GRID;
 }
 
-function photoUrl(name: string): string | null {
-  const slug = name.toLowerCase().trim()
-    .replace(/\s+/g, '_')
-    .replace(/[^a-z0-9_]/g, '');
-  return slug ? `/photos/${slug}.jpg` : null;
+function lookupPhoto(photoMap: Record<string, string>, ...candidates: (string | null | undefined)[]): string | null {
+  for (const c of candidates) {
+    if (!c) continue;
+    const found = photoMap[c] ?? photoMap[c.toLowerCase()] ?? photoMap[c.toLowerCase().replace(/_/g, ' ')];
+    if (found) return found;
+  }
+  return null;
 }
 
 function batteryColor(pct: number | null): string {
@@ -167,12 +163,15 @@ export function StagePlotCanvas({
   planDate,
   ipChannelToRf,
   initialStagePositions,
+  fullscreen = false,
+  initialReversed = true,
+  photoMap = {},
 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   const [scale,           setScale]           = useState(1);
-  const [reversed,        setReversed]        = useState(true);
+  const [reversed,        setReversed]        = useState(initialReversed);
   const [positions,       setPositions]       = useState<Positions>({});
   const [selected,        setSelected]        = useState<string | null>(null);
   const [hoveredKey,      setHoveredKey]      = useState<string | null>(null);
@@ -198,12 +197,16 @@ export function StagePlotCanvas({
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
 
+  const socketRef      = useRef<{ emit: (ev: string, d: unknown) => void } | null>(null);
+  const lastEmitMsRef  = useRef<number>(0);
+
   // ── Socket.io ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
+      socketRef.current = socket;
 
       socket.on('ssc:update', (u: SscUpdate) => {
         const rfKey = ipChannelToRfRef.current[`${u.receiverIp}:${u.channel}`];
@@ -226,7 +229,12 @@ export function StagePlotCanvas({
         setTimeout(() => setSceneTransition(false), 500);
       });
 
-      cleanup = () => socket.disconnect();
+      // Live drag updates from other clients (server uses broadcast so we never get our own)
+      socket.on('stage:puck-move', (data: { posKey: string; x: number; y: number }) => {
+        setPositions(prev => ({ ...prev, [data.posKey]: { x: data.x, y: data.y } }));
+      });
+
+      cleanup = () => { socketRef.current = null; socket.disconnect(); };
     })();
     return () => cleanup?.();
   }, []);
@@ -235,14 +243,33 @@ export function StagePlotCanvas({
   useLayoutEffect(() => {
     const el = outerRef.current;
     if (!el) return;
-    setScale(Math.min(1, el.clientWidth / STAGE_W));
+    const computeScale = (w: number, h: number) => {
+      const sx = Math.min(1, w / STAGE_W);
+      const sy = Math.min(1, h / STAGE_H);
+      return fullscreen ? Math.min(sx, sy) : sx;
+    };
+    setScale(computeScale(el.clientWidth, el.clientHeight));
     const obs = new ResizeObserver(([entry]) => {
-      const w = entry?.contentRect.width ?? 0;
-      if (w > 0) setScale(Math.min(1, w / STAGE_W));
+      const { width: w = 0, height: h = 0 } = entry?.contentRect ?? {};
+      if (w > 0) setScale(computeScale(w, h));
     });
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prev = {
+      body: document.body.style.backgroundColor,
+      html: document.documentElement.style.backgroundColor,
+    };
+    document.body.style.backgroundColor = 'transparent';
+    document.documentElement.style.backgroundColor = 'transparent';
+    return () => {
+      document.body.style.backgroundColor = prev.body;
+      document.documentElement.style.backgroundColor = prev.html;
+    };
+  }, [fullscreen]);
 
   // ── Initial positions ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -318,13 +345,15 @@ export function StagePlotCanvas({
       const dyStage = (e.clientY - startClientY) / scale;
       const newX = reversed ? origX - dxStage : origX + dxStage;
       const newY = reversed ? origY - dyStage : origY + dyStage;
-      setPositions(prev => ({
-        ...prev,
-        [posKey]: {
-          x: snapToGrid(Math.max(0, Math.min(STAGE_W - BOX,    newX))),
-          y: snapToGrid(Math.max(0, Math.min(STAGE_H - PUCK_H, newY))),
-        },
-      }));
+      const snappedX = snapToGrid(Math.max(0, Math.min(STAGE_W - BOX,    newX)));
+      const snappedY = snapToGrid(Math.max(0, Math.min(STAGE_H - PUCK_H, newY)));
+      setPositions(prev => ({ ...prev, [posKey]: { x: snappedX, y: snappedY } }));
+      // Broadcast to other clients at ~20 fps
+      const now = performance.now();
+      if (now - lastEmitMsRef.current > 50) {
+        lastEmitMsRef.current = now;
+        socketRef.current?.emit('stage:puck-move', { posKey, x: snappedX, y: snappedY });
+      }
     },
     [scale, reversed],
   );
@@ -338,7 +367,20 @@ export function StagePlotCanvas({
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <div className="w-full select-none">
+    <div
+      className={fullscreen ? undefined : 'w-full select-none'}
+      style={fullscreen ? {
+        position:   'fixed',
+        inset:       0,
+        zIndex:      50,
+        background: 'transparent',
+        display:    'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        userSelect: 'none',
+        overflow:   'hidden',
+      } : undefined}
+    >
       <style>{`
         @keyframes breathe {
           0%, 100% { box-shadow: 0 0 8px 2px rgba(16,185,129,0.12); }
@@ -354,39 +396,45 @@ export function StagePlotCanvas({
         }
       `}</style>
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-3 px-1">
-        <div>
-          {planTitle && <h2 className="text-white font-semibold text-lg leading-tight">{planTitle}</h2>}
-          {planDate  && <p className="text-zinc-400 text-sm mt-0.5">{formatDate(planDate)}</p>}
+      {/* Header — hidden in fullscreen */}
+      {!fullscreen && (
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-3 px-1">
+          <div>
+            {planTitle && <h2 className="text-white font-semibold text-lg leading-tight">{planTitle}</h2>}
+            {planDate  && <p className="text-zinc-400 text-sm mt-0.5">{formatDate(planDate)}</p>}
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {activeSceneId !== 'default' && (
+              <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-900 text-indigo-300 border border-indigo-700 font-medium">
+                Scene: {activeSceneId}
+              </span>
+            )}
+            <button
+              onClick={() => setSelected(null)}
+              className={`text-xs px-2.5 py-1.5 rounded-lg transition-colors ${selected ? 'bg-zinc-700 text-zinc-200 hover:bg-zinc-600' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
+              disabled={!selected}
+            >
+              Clear
+            </button>
+            <button
+              onClick={() => setReversed(v => !v)}
+              className="text-sm font-medium bg-zinc-800 text-white px-3 py-1.5 rounded-lg hover:bg-zinc-700 active:bg-zinc-600 transition-colors"
+            >
+              {reversed ? '🎤 Stage' : '🎭 Audience'}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {activeSceneId !== 'default' && (
-            <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-900 text-indigo-300 border border-indigo-700 font-medium">
-              Scene: {activeSceneId}
-            </span>
-          )}
-          <button
-            onClick={() => setSelected(null)}
-            className={`text-xs px-2.5 py-1.5 rounded-lg transition-colors ${selected ? 'bg-zinc-700 text-zinc-200 hover:bg-zinc-600' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
-            disabled={!selected}
-          >
-            Clear
-          </button>
-          <button
-            onClick={() => setReversed(v => !v)}
-            className="text-sm font-medium bg-zinc-800 text-white px-3 py-1.5 rounded-lg hover:bg-zinc-700 active:bg-zinc-600 transition-colors"
-          >
-            {reversed ? '🎤 Stage' : '🎭 Audience'}
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Scaled stage canvas */}
       <div
         ref={outerRef}
-        className="w-full rounded-xl overflow-hidden border border-zinc-800"
-        style={{ height: Math.round(STAGE_H * scale) }}
+        className={fullscreen ? undefined : 'w-full rounded-xl overflow-hidden border border-zinc-800'}
+        style={fullscreen ? {
+          position: 'absolute',
+          inset:     0,
+          overflow: 'hidden',
+        } : { height: Math.round(STAGE_H * scale) }}
       >
         <div
           ref={stageRef}
@@ -395,11 +443,17 @@ export function StagePlotCanvas({
             width:               STAGE_W,
             height:              STAGE_H,
             transform:          `scale(${scale})`,
-            transformOrigin:    'top left',
-            backgroundImage:    `url('${stageImage}')`,
+            transformOrigin:    fullscreen ? 'center center' : 'top left',
+            ...(fullscreen && {
+              left: '50%',
+              top:  '50%',
+              marginLeft: -(STAGE_W / 2),
+              marginTop:  -(STAGE_H / 2),
+            }),
+            backgroundImage:    fullscreen ? undefined : `url('${stageImage}')`,
             backgroundSize:     'cover',
             backgroundPosition: 'center',
-            backgroundColor:    '#08080f',
+            backgroundColor:    fullscreen ? 'transparent' : '#08080f',
             touchAction:        'none',
           }}
           onPointerDown={handlePointerDown}
@@ -407,15 +461,17 @@ export function StagePlotCanvas({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
         >
-          {/* Gradient veil */}
-          <div style={{
-            position: 'absolute', inset: 0,
-            background: 'linear-gradient(180deg,rgba(0,0,0,0.6) 0%,rgba(0,0,0,0.1) 45%,rgba(0,0,0,0.5) 100%)',
-            pointerEvents: 'none', zIndex: 0,
-          }} />
+          {/* Gradient veil — hidden in fullscreen (transparent OBS mode) */}
+          {!fullscreen && (
+            <div style={{
+              position: 'absolute', inset: 0,
+              background: 'linear-gradient(180deg,rgba(0,0,0,0.6) 0%,rgba(0,0,0,0.1) 45%,rgba(0,0,0,0.5) 100%)',
+              pointerEvents: 'none', zIndex: 0,
+            }} />
+          )}
 
           {/* No-image watermark */}
-          {!stageImage && (
+          {!fullscreen && !stageImage && (
             <span style={{
               position: 'absolute', bottom: 24, left: '50%',
               transform: 'translateX(-50%)',
@@ -426,15 +482,17 @@ export function StagePlotCanvas({
             </span>
           )}
 
-          {/* Staging area label */}
-          <div style={{
-            position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)',
-            background: 'rgba(0,0,0,0.5)', color: 'rgba(255,255,255,0.25)', fontSize: 11,
-            padding: '3px 14px', borderRadius: 20, pointerEvents: 'none',
-            letterSpacing: '0.1em', whiteSpace: 'nowrap', zIndex: 1,
-          }}>
-            STAGING AREA — drag cards to their positions
-          </div>
+          {/* Staging area label — hidden in fullscreen */}
+          {!fullscreen && (
+            <div style={{
+              position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)',
+              background: 'rgba(0,0,0,0.5)', color: 'rgba(255,255,255,0.25)', fontSize: 11,
+              padding: '3px 14px', borderRadius: 20, pointerEvents: 'none',
+              letterSpacing: '0.1em', whiteSpace: 'nowrap', zIndex: 1,
+            }}>
+              STAGING AREA — drag cards to their positions
+            </div>
+          )}
 
           {/* ── Pucks ─────────────────────────────────────────────────────────── */}
           {members.map(member => {
@@ -462,14 +520,14 @@ export function StagePlotCanvas({
 
             const teamRgb  = getTeamRgb(member.position, member.team);
             const battClr  = batteryColor(battery);
-            const photo    = member.name ? photoUrl(member.name) : null;
-            const initials = getInitials(member.name);
+            const photo     = lookupPhoto(photoMap, hwName, member.name);
+            const firstName = member.name.split(/\s+/)[0] ?? member.name;
 
             const auraExpand  = af * 0.3;
             const auraOpacity = isLive ? 0.08 + (af / 100) * 0.42 : 0;
 
             const puckShadow = isMuted
-              ? undefined
+              ? '0 0 0 1px rgba(239,68,68,0.25)'
               : isSelected
               ? '0 0 0 3px rgba(255,255,255,0.3), 0 6px 24px rgba(0,0,0,0.8)'
               : isLowBatt
@@ -479,7 +537,7 @@ export function StagePlotCanvas({
               : '0 4px 20px rgba(0,0,0,0.7)';
 
             const puckAnimation = isMuted
-              ? 'mutePulse 1.8s ease-in-out infinite'
+              ? undefined
               : isLowBatt && !isSelected
               ? 'lowBattPulse 1.2s ease-in-out infinite'
               : isActive && !isSelected
@@ -541,12 +599,12 @@ export function StagePlotCanvas({
                   borderRadius:          12,
                   overflow:             'hidden',
                   background:            isMuted
-                    ? 'rgba(28, 4, 4, 0.90)'
+                    ? (fullscreen ? 'rgb(28, 4, 4)'     : 'rgba(28, 4, 4, 0.90)')
                     : isOffline
-                    ? 'rgba(12, 12, 18, 0.78)'
-                    : 'rgba(6, 10, 22, 0.86)',
-                  backdropFilter:       'blur(12px)',
-                  WebkitBackdropFilter: 'blur(12px)',
+                    ? (fullscreen ? 'rgb(22, 22, 30)'   : 'rgba(12, 12, 18, 0.78)')
+                    : (fullscreen ? 'rgb(6, 10, 22)'    : 'rgba(6, 10, 22, 0.86)'),
+                  backdropFilter:       fullscreen ? undefined : 'blur(12px)',
+                  WebkitBackdropFilter: fullscreen ? undefined : 'blur(12px)',
                   border:                puckBorder,
                   boxShadow:             puckShadow,
                   animation:             puckAnimation,
@@ -586,11 +644,11 @@ export function StagePlotCanvas({
                       justifyContent: 'center',
                       pointerEvents:  'none',
                     }}>
-                      <div style={{ fontSize: 9, fontWeight: 800, color: 'rgba(255,255,255,0.18)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: 'rgba(255,255,255,0.28)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
                         NO LINK
                       </div>
-                      <div style={{ fontSize: 20, fontWeight: 700, color: 'rgba(255,255,255,0.07)', marginTop: 2, letterSpacing: '-0.5px' }}>
-                        {initials}
+                      <div style={{ fontSize: 16, fontWeight: 700, color: 'rgba(255,255,255,0.45)', marginTop: 3, letterSpacing: '-0.3px', maxWidth: BOX - 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                        {firstName}
                       </div>
                     </div>
                   ) : (
@@ -644,18 +702,17 @@ export function StagePlotCanvas({
                       }}>
                         <div style={{ textAlign: 'center' }}>
                           <div style={{
-                            fontSize:      hwName ? 16 : 22,
+                            fontSize:      hwName ? 16 : 20,
                             fontWeight:    800,
-                            color:         isMuted ? 'rgba(239,68,68,0.9)' : '#fff',
+                            color:         '#fff',
                             letterSpacing: '-0.3px',
                             lineHeight:     1.1,
-                            textShadow:    isMuted ? '0 0 10px rgba(239,68,68,0.7)' : undefined,
                             overflow:      'hidden',
                             textOverflow:  'ellipsis',
                             whiteSpace:    'nowrap',
                             maxWidth:       BOX - 16,
                           }}>
-                            {hwName?.slice(0, 8) ?? initials}
+                            {hwName?.slice(0, 8) ?? firstName}
                           </div>
                           <div style={{
                             fontSize:      12,
@@ -737,23 +794,23 @@ export function StagePlotCanvas({
                         )}
                       </div>
 
-                      {/* Mute overlay */}
+                      {/* Mute label — small, bottom-anchored, name still dominant */}
                       {isMuted && (
                         <div style={{
-                          position:       'absolute',
-                          inset:           0,
-                          display:        'flex',
-                          alignItems:     'center',
+                          position:      'absolute',
+                          bottom:         5,
+                          left:           0,
+                          right:          0,
+                          display:       'flex',
                           justifyContent: 'center',
-                          pointerEvents:  'none',
-                          zIndex:          4,
+                          pointerEvents: 'none',
+                          zIndex:         4,
                         }}>
                           <span style={{
-                            fontSize:      14,
-                            fontWeight:    900,
-                            letterSpacing: '0.14em',
-                            color:         '#EF4444',
-                            textShadow:   '0 0 10px rgba(239,68,68,0.95), 0 0 24px rgba(239,68,68,0.5)',
+                            fontSize:      7,
+                            fontWeight:    700,
+                            letterSpacing: '0.18em',
+                            color:         'rgba(239,68,68,0.6)',
                             textTransform: 'uppercase',
                           }}>
                             MUTE
@@ -805,58 +862,62 @@ export function StagePlotCanvas({
             );
           })}
 
-          {/* View indicator */}
-          <div style={{
-            position:      'absolute',
-            bottom:         14,
-            left:          '50%',
-            transform:     'translateX(-50%)',
-            background:    'rgba(0,0,0,0.45)',
-            color:         'rgba(255,255,255,0.38)',
-            fontSize:       12,
-            padding:       '4px 14px',
-            borderRadius:   20,
-            pointerEvents: 'none',
-            letterSpacing: '0.07em',
-            whiteSpace:    'nowrap',
-            zIndex:         1,
-          }}>
-            {reversed ? '🎤 STAGE VIEW — audience is in front of you' : '🎭 AUDIENCE VIEW'}
-          </div>
+          {/* View indicator — hidden in fullscreen */}
+          {!fullscreen && (
+            <div style={{
+              position:      'absolute',
+              bottom:         14,
+              left:          '50%',
+              transform:     'translateX(-50%)',
+              background:    'rgba(0,0,0,0.45)',
+              color:         'rgba(255,255,255,0.38)',
+              fontSize:       12,
+              padding:       '4px 14px',
+              borderRadius:   20,
+              pointerEvents: 'none',
+              letterSpacing: '0.07em',
+              whiteSpace:    'nowrap',
+              zIndex:         1,
+            }}>
+              {reversed ? '🎤 STAGE VIEW — audience is in front of you' : '🎭 AUDIENCE VIEW'}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="mt-3 px-1 space-y-1.5">
-        {(['Vocalists', 'Band'] as const).map(team => {
-          const teamMembers = members.filter(m => m.team === team);
-          if (teamMembers.length === 0) return null;
-          return (
-            <div key={team} className="flex flex-wrap items-center gap-1.5">
-              <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-widest w-16 shrink-0">
-                {team}
-              </span>
-              {teamMembers.map(m => {
-                const pk  = getPosKey(m);
-                const lbl = m.micAssignment ? `${m.micAssignment} · ${m.name}` : m.position;
-                return (
-                  <button
-                    key={pk}
-                    onClick={() => setSelected(s => (s === pk ? null : pk))}
-                    className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-colors ${
-                      selected === pk
-                        ? 'bg-amber-400 border-amber-300 text-amber-900'
-                        : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
-                    }`}
-                  >
-                    {lbl}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
+      {/* Legend — hidden in fullscreen */}
+      {!fullscreen && (
+        <div className="mt-3 px-1 space-y-1.5">
+          {(['Vocalists', 'Band'] as const).map(team => {
+            const teamMembers = members.filter(m => m.team === team);
+            if (teamMembers.length === 0) return null;
+            return (
+              <div key={team} className="flex flex-wrap items-center gap-1.5">
+                <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-widest w-16 shrink-0">
+                  {team}
+                </span>
+                {teamMembers.map(m => {
+                  const pk  = getPosKey(m);
+                  const lbl = m.micAssignment ? `${m.micAssignment} · ${m.name}` : m.position;
+                  return (
+                    <button
+                      key={pk}
+                      onClick={() => setSelected(s => (s === pk ? null : pk))}
+                      className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-colors ${
+                        selected === pk
+                          ? 'bg-amber-400 border-amber-300 text-amber-900'
+                          : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:bg-zinc-700'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -8,6 +8,8 @@ export interface ReceiverConfig {
   label: string;
   /** Optional custom names for ch1 and ch2. Defaults to RF(2n-1)/RF(2n). */
   channelNames?: [string, string];
+  /** Operating frequency for each channel in MHz (e.g. 470.125). Shown on monitor cards. */
+  channelFrequencies?: [number | null, number | null];
 }
 
 export interface AppSettings {
@@ -54,6 +56,29 @@ export function buildChannelMap(
     const cfg  = configByIp.get(ip);
     map[`${ip}:1`] = cfg?.channelNames?.[0] ?? `RF${base}`;
     map[`${ip}:2`] = cfg?.channelNames?.[1] ?? `RF${base + 1}`;
+  });
+
+  return map;
+}
+
+/** Builds the rfKey → frequency (MHz) map for display on monitor cards. */
+export function buildFrequencyMap(
+  settings: AppSettings,
+  overrideIps?: string,
+): Record<string, number | null> {
+  const ipList = (overrideIps ?? settings.receivers.map(r => r.ip).join(','))
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  const configByIp = new Map(settings.receivers.map(r => [r.ip, r]));
+  const map: Record<string, number | null> = {};
+
+  ipList.forEach((ip, idx) => {
+    const base = idx * 2 + 1;
+    const cfg  = configByIp.get(ip);
+    map[cfg?.channelNames?.[0] ?? `RF${base}`]     = cfg?.channelFrequencies?.[0] ?? null;
+    map[cfg?.channelNames?.[1] ?? `RF${base + 1}`] = cfg?.channelFrequencies?.[1] ?? null;
   });
 
   return map;

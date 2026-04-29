@@ -55,19 +55,46 @@ export interface CardState {
   signal: number | null;
   txConnected: boolean;
   activeAntenna: 'A' | 'B' | null;
+  frequency: number | null; // Operating frequency in MHz (from settings, optionally overridden by SSC)
   receiverIp: string | null;
   receiverCh: 1 | 2 | null;
 }
+
+type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
 
 interface SscUpdate {
   receiverIp: string;
   channel: 1 | 2;
   battery: number | null;
   mute: boolean | null;
+  rxMute?: boolean | null;
+  txMute?: boolean | null;
+  muteConfig?: MuteConfig;
   signal: number | null;
   txConnected: boolean;
   txName: string | null;
   activeAntenna: 'A' | 'B' | null;
+  frequency?: number | null;
+}
+
+function formatFrequency(hz: number | null): string {
+  if (!hz) return '';
+  const mhz = hz > 1_000_000 ? hz / 1_000_000 : hz > 1_000 ? hz / 1_000 : hz;
+  return `${mhz.toFixed(3)} MHz`;
+}
+
+function getMuteLabel(
+  offline: boolean,
+  rx: boolean | null,
+  tx: boolean | null,
+  config: MuteConfig,
+): 'LIVE' | 'MUTED' | 'MUTE DISABLED' | null {
+  if (offline)          return null;
+  if (config === 'off') return 'MUTE DISABLED';
+  if (rx === true)      return 'MUTED';
+  if (tx === true)      return 'MUTED';
+  if (rx === false)     return 'LIVE';
+  return null;
 }
 
 interface Props {
@@ -110,16 +137,6 @@ function useCardControls(card: CardState) {
 
 // ─── TV Card Sub-components ────────────────────────────────────────────────────
 
-function NoLinkIcon() {
-  return (
-    <div className="flex flex-col items-center opacity-20">
-      <svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
-        <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10M12 2l-3 3m3-3l3 3" />
-      </svg>
-      <span className="text-4xl font-bold mt-4 tracking-widest">NO LINK</span>
-    </div>
-  );
-}
 
 function AntennaStatus({ active, label }: { active: boolean; label: string }) {
   return (
@@ -154,12 +171,13 @@ function RsqiMeter({ signal }: { signal: number | null }) {
 // Singer photo fills the body section; black header/footer remain opaque.
 
 export const MonitorCard = memo(function MonitorCard({
-  card, xIndex, photoMap,
-}: { card: CardState; xIndex: number; photoMap: Record<string, string> }) {
+  card, xIndex, rxMute, txMute, muteConfig, photoMap,
+}: { card: CardState; xIndex: number; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string> }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
 
-  const offline        = !card.txConnected;
-  const muted          = card.mute === true;
+  const offline    = !card.txConnected;
+  const muted      = card.mute === true;
+  const muteLabel  = getMuteLabel(offline, rxMute, txMute, muteConfig);
   const primaryName    = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
   const isInstrument   = !card.name && !!card.position;
   const pcoTrunc       = card.name.slice(0, 8).toLowerCase().trim();
@@ -207,6 +225,11 @@ export const MonitorCard = memo(function MonitorCard({
         <h2 className="text-white text-lg font-bold truncate leading-tight uppercase">
           {primaryName}
         </h2>
+        {formatFrequency(card.frequency) && (
+          <div style={{ fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,0.28)', fontFamily: 'ui-monospace, monospace', letterSpacing: '0.04em', lineHeight: 1, marginTop: 1 }}>
+            {formatFrequency(card.frequency)}
+          </div>
+        )}
       </div>
 
       {/* ── Body (photo background + live telemetry) ── */}
@@ -235,22 +258,30 @@ export const MonitorCard = memo(function MonitorCard({
               </svg>
             </div>
           )}
-          {offline ? (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <NoLinkIcon />
+          {offline && (
+            <div className="absolute bottom-4 inset-x-0 flex flex-col items-center opacity-40 pointer-events-none">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10M12 2l-3 3m3-3l3 3" />
+              </svg>
+              <span className="text-sm font-black tracking-widest mt-1">NO LINK</span>
             </div>
-          ) : (
+          )}
+          {!offline && (
             <>
               <div className="flex gap-4 mb-8">
                 <AntennaStatus label="A" active={card.activeAntenna === 'A'} />
                 <AntennaStatus label="B" active={card.activeAntenna === 'B'} />
               </div>
               <RsqiMeter signal={card.signal} />
-              <div className="mt-8 text-center">
-                {muted
-                  ? <span className="text-red-500 text-6xl font-black tracking-tighter" style={{ textShadow: '0 2px 12px rgba(0,0,0,0.8)' }}>MUTED</span>
-                  : <span className="text-emerald-400 text-6xl font-black tracking-tighter" style={{ textShadow: '0 2px 12px rgba(0,0,0,0.8)' }}>LIVE</span>}
-              </div>
+              {muteLabel !== null && (
+                <div className="mt-8 text-center">
+                  {muteLabel === 'MUTE DISABLED'
+                    ? <span className="text-amber-400 text-3xl font-black tracking-tighter" style={{ textShadow: '0 2px 12px rgba(0,0,0,0.8)' }}>MUTE DISABLED</span>
+                    : muteLabel === 'MUTED'
+                    ? <span className="text-red-500 text-6xl font-black tracking-tighter" style={{ textShadow: '0 2px 12px rgba(0,0,0,0.8)' }}>MUTED</span>
+                    : <span className="text-emerald-400 text-6xl font-black tracking-tighter" style={{ textShadow: '0 2px 12px rgba(0,0,0,0.8)' }}>LIVE</span>}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -326,12 +357,13 @@ export const MonitorCard = memo(function MonitorCard({
 // ─── Grid Variant Card ────────────────────────────────────────────────────────
 
 const GridCard = memo(function GridCard({
-  card, photoMap,
-}: { card: CardState; photoMap: Record<string, string> }) {
+  card, rxMute, txMute, muteConfig, photoMap,
+}: { card: CardState; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string> }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
 
   const offline      = !card.txConnected;
   const muted        = card.mute === true;
+  const muteLabel    = getMuteLabel(offline, rxMute, txMute, muteConfig);
   const primaryName  = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
   const isInstrument = !card.name && !!card.position;
   const pcoTrunc     = card.name.slice(0, 8).toLowerCase().trim();
@@ -380,6 +412,11 @@ const GridCard = memo(function GridCard({
             Assigned: {card.name}
           </span>
         )}
+        {formatFrequency(card.frequency) && (
+          <span style={{ fontSize: 9, fontWeight: 600, color: 'rgba(255,255,255,0.28)', fontFamily: 'ui-monospace, monospace', letterSpacing: '0.04em', display: 'block', marginTop: 1 }}>
+            {formatFrequency(card.frequency)}
+          </span>
+        )}
       </div>
 
       {/* ── Body: battery + status (optional photo background) ── */}
@@ -403,13 +440,13 @@ const GridCard = memo(function GridCard({
           <span className={`text-3xl font-black font-mono transition-colors duration-700 ${batteryClass}`}>
             {card.battery !== null ? `${card.battery}%` : '---'}
           </span>
-          {offline ? (
-            <span className="text-zinc-700 text-xs font-black tracking-widest">NO LINK</span>
-          ) : muted ? (
+          {muteLabel === 'MUTE DISABLED' ? (
+            <span className="text-amber-400 text-sm font-black tracking-wider">MUTE DISABLED</span>
+          ) : muteLabel === 'MUTED' ? (
             <span className="text-red-500 text-xl font-black tracking-tighter" style={{ textShadow: photo ? '0 1px 6px rgba(0,0,0,0.9)' : undefined }}>MUTED</span>
-          ) : (
+          ) : muteLabel === 'LIVE' ? (
             <span className="text-emerald-400 text-xl font-black tracking-tighter" style={{ textShadow: photo ? '0 1px 6px rgba(0,0,0,0.9)' : undefined }}>LIVE</span>
-          )}
+          ) : null}
         </div>
 
         {/* Signal bars + antenna */}
@@ -477,11 +514,14 @@ const GridCard = memo(function GridCard({
 
 // ─── Monitor Canvas (TV variant) ──────────────────────────────────────────────
 
-function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, photoMap }: {
+function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, rxMuteByRf, txMuteByRf, muteConfigByRf, photoMap }: {
   rfKeys: string[];
   allCards: CardState[];
   bgImage: string;
   monitorTitle: string;
+  rxMuteByRf: Record<string, boolean | null>;
+  txMuteByRf: Record<string, boolean | null>;
+  muteConfigByRf: Record<string, MuteConfig>;
   photoMap: Record<string, string>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -514,7 +554,7 @@ function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, photoMap }: {
         backgroundColor: '#050505',
       }}>
         {monitorCards.map((card, index) => (
-          <MonitorCard key={card.rfKey} card={card} xIndex={index} photoMap={photoMap} />
+          <MonitorCard key={card.rfKey} card={card} xIndex={index} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} />
         ))}
       </div>
     </div>
@@ -549,6 +589,9 @@ export function MicboardClient({
 
   const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [isPending, startTransition] = useTransition();
+  const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
   const ipMapRef = useRef(ipChannelToRf);
 
   useEffect(() => { ipMapRef.current = ipChannelToRf; }, [ipChannelToRf]);
@@ -572,8 +615,15 @@ export function MicboardClient({
             txConnected:   u.txConnected,
             hardwareName:  u.txName ?? c.hardwareName,
             activeAntenna: u.activeAntenna,
+            frequency:     u.frequency != null ? u.frequency : c.frequency,
           } : c
         ));
+        if (u.rxMute !== undefined)
+          setRxMuteByRf(prev => ({ ...prev, [rfKey]: u.rxMute! }));
+        if (u.txMute !== undefined)
+          setTxMuteByRf(prev => ({ ...prev, [rfKey]: u.txMute! }));
+        if (u.muteConfig !== undefined)
+          setMuteConfigByRf(prev => ({ ...prev, [rfKey]: u.muteConfig! }));
       });
       cleanup = () => socket.disconnect();
     })();
@@ -631,7 +681,7 @@ export function MicboardClient({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-4">
-              {cards.map(card => <GridCard key={card.rfKey} card={card} photoMap={photoMap} />)}
+              {cards.map(card => <GridCard key={card.rfKey} card={card} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} />)}
             </div>
           )
         )}
@@ -643,6 +693,10 @@ export function MicboardClient({
               rfKeys={monitor1RfKeys}
               allCards={cards}
               bgImage="/LEFT SCREEN.png"
+              rxMuteByRf={rxMuteByRf}
+              txMuteByRf={txMuteByRf}
+              muteConfigByRf={muteConfigByRf}
+
               photoMap={photoMap}
             />
             <MonitorCanvas
@@ -650,6 +704,10 @@ export function MicboardClient({
               rfKeys={monitor2RfKeys}
               allCards={cards}
               bgImage="/RIGHT SCREEN.png"
+              rxMuteByRf={rxMuteByRf}
+              txMuteByRf={txMuteByRf}
+              muteConfigByRf={muteConfigByRf}
+
               photoMap={photoMap}
             />
           </>

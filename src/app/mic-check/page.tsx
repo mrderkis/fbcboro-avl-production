@@ -1,28 +1,16 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
-import { readSettings } from '@/lib/settings';
+import { readSettings, buildChannelMap } from '@/lib/settings';
 import type { CardState } from '@/app/micboard/MicboardClient';
 import { MicCheckClient } from './MicCheckClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 
-function buildIpChannelMap(ips: string[]): Record<string, string> {
-  const map: Record<string, string> = {};
-  ips.forEach((ip, idx) => {
-    const rfBase = idx * 2 + 1;
-    map[`${ip}:1`] = `RF${rfBase}`;
-    map[`${ip}:2`] = `RF${rfBase + 1}`;
-  });
-  return map;
-}
-
 export default async function MicCheckPage() {
   const settings = await readSettings();
-  const receiverIps = process.env.RECEIVER_IPS ?? settings.receivers.map(r => r.ip).join(',');
-  const ipList = (receiverIps || '').split(',').map(s => s.trim()).filter(Boolean);
-  const totalChannels = ipList.length * 2;
-  const RF_KEYS = Array.from({ length: totalChannels }, (_, i) => `RF${i + 1}`);
+  const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
+  const RF_KEYS = [...new Set(Object.values(ipChannelToRf))];
 
   type PoolShape = Partial<DataPool> & { hardwareNames?: Record<string, string> };
   let pool: PoolShape = {};
@@ -37,7 +25,6 @@ export default async function MicCheckPage() {
   }
 
   const hwNames = pool.hardwareNames ?? {};
-  const ipChannelToRf = buildIpChannelMap(ipList);
 
   const rfToIpCh: Record<string, { ip: string; ch: 1 | 2 }> = {};
   for (const [key, rfKey] of Object.entries(ipChannelToRf)) {
@@ -58,12 +45,12 @@ export default async function MicCheckPage() {
       signal:        null,
       txConnected:   true,
       activeAntenna: null,
+      frequency:     null,
       receiverIp:    ipCh?.ip ?? null,
       receiverCh:    ipCh?.ch ?? null,
     };
   });
 
-  // Only show channels that have a PCO assignment (vocalists/band with RF mics)
   const micCheckCards = allCards.filter(c => c.name !== '');
 
   return (

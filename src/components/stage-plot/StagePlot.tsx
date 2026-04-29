@@ -1,4 +1,4 @@
-import { readFile } from 'fs/promises';
+import { readFile, readdir, stat } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { readSettings } from '@/lib/settings';
@@ -8,23 +8,44 @@ import { StagePlotCanvas, type StageMember } from './StagePlotCanvas';
 // ─── Paths ────────────────────────────────────────────────────────────────────
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
+
+async function buildPhotoMap(): Promise<Record<string, string>> {
+  const map: Record<string, string> = {};
+  try {
+    const entries = await readdir(IMAGES_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      const s = await stat(path.join(IMAGES_DIR, entry.name));
+      if (!s.isDirectory()) continue;
+      const files = await readdir(path.join(IMAGES_DIR, entry.name));
+      const img = files.find(f => /\.(png|jpe?g|webp)$/i.test(f));
+      if (img) {
+        const url       = `/images/${encodeURIComponent(entry.name)}/${encodeURIComponent(img)}`;
+        const canonical = entry.name.toLowerCase().replace(/_/g, ' ');
+        map[entry.name]               = url;
+        map[entry.name.toLowerCase()] = url;
+        map[canonical]                = url;
+      }
+    }
+  } catch { /* images dir missing */ }
+  return map;
+}
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface Props {
-  /**
-   * Path to the stage background image in /public.
-   * Put your stage photo at /public/stage-bg.jpg (or pass a different path).
-   * If the image is missing the stage renders with a dark gradient background.
-   */
   stageImage?: string;
+  fullscreen?: boolean;
+  initialReversed?: boolean;
 }
 
 // ─── Server Component ─────────────────────────────────────────────────────────
 
-export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
+export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = false, initialReversed = true }: Props) {
+  const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
+
   // ── Build IP → RF map (env var takes precedence over settings, matching micboard logic) ──
-  const settings = await readSettings();
   const receiverIps =
     process.env.RECEIVER_IPS ?? settings.receivers.map(r => r.ip).join(',');
   const ipList = (receiverIps || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -127,6 +148,9 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg' }: Props) {
       planDate={planDate}
       ipChannelToRf={ipChannelToRf}
       initialStagePositions={initialStagePositions}
+      fullscreen={fullscreen}
+      initialReversed={initialReversed}
+      photoMap={photoMap}
     />
   );
 }

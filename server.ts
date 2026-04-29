@@ -17,6 +17,7 @@ import { receiverManager } from './src/lib/ssc';
 import { syncPCOToDataPool, fetchPlanItems } from './src/lib/pco';
 import { setIo } from './src/lib/io-singleton';
 import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
+import { readSettings, buildChannelMap } from './src/lib/settings';
 import type { Server as IOServer } from 'socket.io';
 
 const PCO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -102,7 +103,9 @@ const port = parseInt(process.env.PORT ?? '3000', 10);
 const app     = next({ dev, turbopack: dev });
 const handler = app.getRequestHandler();
 
-app.prepare().then(() => {
+app.prepare().then(async () => {
+  const settings   = await readSettings();
+  const channelMap = buildChannelMap(settings, process.env.RECEIVER_IPS);
   const httpServer = createServer((req, res) => {
     handler(req, res);
   });
@@ -129,15 +132,24 @@ app.prepare().then(() => {
           channel:         ch,
           battery:         cs.battery,
           mute:            cs.mute,
+          rxMute:          cs.rxMute,
+          txMute:          cs.txMute,
+          muteConfig:      cs.muteConfig,
           signal:          cs.signal,
           af:              cs.af,
           txConnected:     cs.txConnected,
           txName:          cs.txName,
           activeAntenna:   cs.activeAntenna,
           batteryLifetime: cs.batteryLifetime,
+          frequency:       cs.frequency,
         });
       }
     }
+
+    // Relay live puck drag positions to all other connected clients
+    socket.on('stage:puck-move', (data: { posKey: string; x: number; y: number }) => {
+      socket.broadcast.emit('stage:puck-move', data);
+    });
   });
 
   // ── Initialise Sennheiser receiver monitoring ──
@@ -147,7 +159,7 @@ app.prepare().then(() => {
     .filter(Boolean);
 
   if (RECEIVER_IPS.length > 0) {
-    receiverManager.init(io, RECEIVER_IPS);
+    receiverManager.init(io, RECEIVER_IPS, channelMap);
     console.log(`[SSC] Monitoring ${RECEIVER_IPS.length} receiver(s): ${RECEIVER_IPS.join(', ')}`);
   } else {
     console.warn('[SSC] RECEIVER_IPS not set — hardware monitoring disabled.');

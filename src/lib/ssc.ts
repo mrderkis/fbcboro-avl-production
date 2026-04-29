@@ -24,17 +24,21 @@ import type { DataPool } from './pco';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
+
 interface ChannelState {
   battery: number | null;
-  mute: boolean | null;        // effective: rxMute OR txMute (null = no data yet)
-  rxMute: boolean | null;      // /rx{ch}/mute  — we control this
-  txMute: boolean | null;      // /mates/tx{ch}/mute — TX hardware button (read-only)
+  mute: boolean | null;        // effective: rxMute OR (txMute when muteConfig !== 'off')
+  rxMute: boolean | null;      // /rx{ch}/mute  — receiver output mute (we control)
+  txMute: boolean | null;      // /mates/tx{ch}/mute — TX hardware button state (read-only)
+  muteConfig: MuteConfig;      // /mates/tx{ch}/mute_config — 'off'|'rf_mute'|'af_mute'
   signal: number | null;       // /m/rx{ch}/rsqi — 0-100 %
   af: number | null;           // /m/rx{ch}/af   — audio frequency level 0-100 %
   txConnected: boolean;
   txName: string | null;       // /rx{ch}/name — writable channel label (primary hw ID)
   activeAntenna: 'A' | 'B' | null;
   batteryLifetime: number | null; // /mates/tx{ch}/battery/lifetime — minutes remaining
+  frequency: number | null;       // /rx{ch}/frequency — operating frequency in Hz
 }
 
 export interface ReceiverState {
@@ -47,13 +51,17 @@ export interface ChannelUpdate {
   receiverIp: string;
   channel: 1 | 2;
   battery: number | null;
-  mute: boolean | null;
+  mute: boolean | null;       // computed effective mute (for toggle-button logic)
+  rxMute: boolean | null;     // receiver output mute state (raw)
+  txMute: boolean | null;     // TX hardware button state (raw)
+  muteConfig: MuteConfig;
   signal: number | null;
   af: number | null;
   txConnected: boolean;
   txName: string | null;
   activeAntenna: 'A' | 'B' | null;
   batteryLifetime: number | null;
+  frequency: number | null;
 }
 
 export interface LowBatteryWarning {
@@ -98,9 +106,20 @@ function buildIpChannelMap(ips: string[]): Record<string, string> {
 
 // ─── Effective mute ───────────────────────────────────────────────────────────
 
-function computeMute(rx: boolean | null, tx: boolean | null): boolean | null {
-  if (rx === null && tx === null) return null;
-  return rx === true || tx === true;
+// When mute_config is "off" the TX button is physically disabled on the receiver —
+// pressing it has no effect on audio. Only the receiver software mute (rxMute) counts.
+function computeMute(rx: boolean | null, tx: boolean | null, config: MuteConfig): boolean | null {
+  const txActive = config === 'off' ? null : tx;
+  if (rx === null && txActive === null) return null;
+  return (rx === true) || (txActive === true);
+}
+
+// SSC spec says boolean, but some EW-DX firmware revisions emit 0/1 as numbers.
+function parseMuteBool(raw: SSCValue): boolean | null {
+  if (typeof raw === 'boolean') return raw;
+  if (raw === 1) return true;
+  if (raw === 0) return false;
+  return null;
 }
 
 // ─── SSC Message Builders ─────────────────────────────────────────────────────
@@ -122,8 +141,8 @@ function buildSubscribeMsg(): Buffer {
               count:    1000,
               lifetime: SUBSCRIPTION_LIFETIME_SECS,
             },
-            rx1: { name: null, mute: null },
-            rx2: { name: null, mute: null },
+            rx1: { name: null, mute: null, sync_settings: { mute_config: null }, frequency: null },
+            rx2: { name: null, mute: null, sync_settings: { mute_config: null }, frequency: null },
             m: {
               rx1: { rsqi: null, divi: null, af: null },
               rx2: { rsqi: null, divi: null, af: null },
@@ -148,9 +167,9 @@ class ReceiverManager {
   private io: IOServer | null = null;
   private ipChannelToRf: Record<string, string> = {};
 
-  init(io: IOServer, receiverIPs: string[]): void {
+  init(io: IOServer, receiverIPs: string[], channelMap?: Record<string, string>): void {
     this.io = io;
-    this.ipChannelToRf = buildIpChannelMap(receiverIPs);
+    this.ipChannelToRf = channelMap ?? buildIpChannelMap(receiverIPs);
     for (const ip of receiverIPs) this.connectToReceiver(ip);
   }
 
@@ -158,9 +177,9 @@ class ReceiverManager {
 
   private connectToReceiver(ip: string): void {
     const blank: ChannelState = {
-      battery: null, mute: null, rxMute: null, txMute: null,
+      battery: null, mute: null, rxMute: null, txMute: null, muteConfig: null,
       signal: null, af: null, txConnected: true, txName: null,
-      activeAntenna: null, batteryLifetime: null,
+      activeAntenna: null, batteryLifetime: null, frequency: null,
     };
     this.state.set(ip, {
       ip,
@@ -293,11 +312,35 @@ class ReceiverManager {
     }
 
     // /rx{ch}/mute — receiver output mute (we control this via setMute)
-    const muteRaw = rxObj['mute'];
-    if (typeof muteRaw === 'boolean' && cs.rxMute !== muteRaw) {
+    const muteRaw = parseMuteBool(rxObj['mute']);
+    if (muteRaw !== null && cs.rxMute !== muteRaw) {
       cs.rxMute = muteRaw;
-      const effective = computeMute(cs.rxMute, cs.txMute);
+      const effective = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
       if (cs.mute !== effective) { cs.mute = effective; changed = true; }
+    }
+
+    // /rx{ch}/sync_settings/mute_config — receiver-side mutelock setting.
+    // Use this path (not /mates/tx{ch}/mute_config) because it is always
+    // available regardless of TX power state and is what Companion reads.
+    const syncNode = rxObj['sync_settings'];
+    if (syncNode && typeof syncNode === 'object' && !Array.isArray(syncNode)) {
+      const cfgRaw = (syncNode as SSCObject)['mute_config'];
+      if (typeof cfgRaw === 'string') {
+        const cfg: MuteConfig =
+          cfgRaw === 'off' || cfgRaw === 'rf_mute' || cfgRaw === 'af_mute' ? cfgRaw : null;
+        if (cs.muteConfig !== cfg) {
+          cs.muteConfig = cfg;
+          const effective = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
+          if (cs.mute !== effective) { cs.mute = effective; }
+          changed = true;
+        }
+      }
+    }
+
+    // /rx{ch}/frequency — operating frequency in Hz
+    const freqRaw = rxObj['frequency'];
+    if (typeof freqRaw === 'number' && cs.frequency !== freqRaw) {
+      cs.frequency = freqRaw; changed = true;
     }
 
     if (changed) this.emit(ip, ch, cs);
@@ -307,10 +350,14 @@ class ReceiverManager {
     const cs = this.state.get(ip)!.channels[ch];
     let changed = false;
 
-    // /m/rx{ch}/rsqi — signal quality indicator 0-100 %
+    // /m/rx{ch}/rsqi — signal quality indicator 0-100 %.
+    // rsqi=0 means no RF link (TX powered off or out of range) — use it as
+    // the primary TX-presence indicator since it updates immediately.
     const rsqiRaw = mRxObj['rsqi'];
-    if (typeof rsqiRaw === 'number' && cs.signal !== rsqiRaw) {
-      cs.signal = rsqiRaw; changed = true;
+    if (typeof rsqiRaw === 'number') {
+      if (cs.signal !== rsqiRaw) { cs.signal = rsqiRaw; changed = true; }
+      const nowConnected = rsqiRaw > 0;
+      if (cs.txConnected !== nowConnected) { cs.txConnected = nowConnected; changed = true; }
     }
 
     // /m/rx{ch}/af — audio frequency level 0-100 %
@@ -334,13 +381,15 @@ class ReceiverManager {
     let changed = false;
 
     // /mates/tx{ch}/battery/gauge + /lifetime — TX charge 0-100 % and minutes remaining
+    // gauge===null means TX is not present (424 path; some firmware sends null instead).
     const battNode = txObj['battery'];
     if (battNode && typeof battNode === 'object' && !Array.isArray(battNode)) {
       const gauge = (battNode as SSCObject)['gauge'];
-      if (typeof gauge === 'number') {
+      if (gauge === null) {
+        if (cs.txConnected) { cs.txConnected = false; changed = true; }
+      } else if (typeof gauge === 'number') {
         const prev = cs.battery;
-        cs.battery     = gauge;
-        cs.txConnected = true;
+        cs.battery = gauge;
         if (prev !== gauge) {
           changed = true;
           if (gauge <= LOW_BATTERY_THRESHOLD) this.onLowBattery(ip, ch, gauge);
@@ -352,11 +401,11 @@ class ReceiverManager {
       }
     }
 
-    // /mates/tx{ch}/mute — TX hardware mute button (read-only, informational)
-    const txMuteRaw = txObj['mute'];
-    if (typeof txMuteRaw === 'boolean' && cs.txMute !== txMuteRaw) {
+    // /mates/tx{ch}/mute — TX hardware mute button (read-only)
+    const txMuteRaw = parseMuteBool(txObj['mute']);
+    if (txMuteRaw !== null && cs.txMute !== txMuteRaw) {
       cs.txMute = txMuteRaw;
-      const effective = computeMute(cs.rxMute, cs.txMute);
+      const effective = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
       if (cs.mute !== effective) { cs.mute = effective; changed = true; }
     }
 
@@ -372,12 +421,16 @@ class ReceiverManager {
       channel,
       battery:         cs.battery,
       mute:            cs.mute,
+      rxMute:          cs.rxMute,
+      txMute:          cs.txMute,
+      muteConfig:      cs.muteConfig,
       signal:          cs.signal,
       af:              cs.af,
       txConnected:     cs.txConnected,
       txName:          cs.txName,
       activeAntenna:   cs.activeAntenna,
       batteryLifetime: cs.batteryLifetime,
+      frequency:       cs.frequency,
     };
     this.io.emit('ssc:update', update);
   }
@@ -435,7 +488,7 @@ class ReceiverManager {
     }));
   }
 
-  reinitialize(receiverIPs: string[]): void {
+  reinitialize(receiverIPs: string[], channelMap?: Record<string, string>): void {
     for (const [, timer]  of this.renewals) clearInterval(timer);
     this.renewals.clear();
     for (const [, socket] of this.sockets) {
@@ -444,7 +497,7 @@ class ReceiverManager {
     this.sockets.clear();
     this.state.clear();
 
-    this.ipChannelToRf = buildIpChannelMap(receiverIPs);
+    this.ipChannelToRf = channelMap ?? buildIpChannelMap(receiverIPs);
     for (const ip of receiverIPs) this.connectToReceiver(ip);
   }
 

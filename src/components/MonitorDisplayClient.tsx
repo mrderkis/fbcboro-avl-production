@@ -25,17 +25,44 @@ const SILHOUETTE    = '/images/silhouette.png';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
+type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
+
 interface SscUpdate {
   receiverIp: string;
   channel: 1 | 2;
   battery: number | null;
   mute: boolean | null;
+  rxMute?: boolean | null;
+  txMute?: boolean | null;
+  muteConfig?: MuteConfig;
   signal: number | null;
   txConnected: boolean;
   txName: string | null;
   activeAntenna: 'A' | 'B' | null;
   af?: number | null;
   batteryLifetime?: number | null;
+  frequency?: number | null;
+}
+
+// Priority hierarchy from EW-DX Companion module:
+// 1. offline              → null  (no badge shown)
+// 2. muteConfig = 'off'  → 'MUTE DISABLED'  (receiver locked the TX mute switch)
+// 3. rxMute = true        → 'MUTED'          (receiver output muted)
+// 4. txMute = true        → 'MUTED'          (TX hardware button)
+// 5. rxMute = false       → 'LIVE'
+// else                    → null  (data not yet received)
+function getMuteLabel(
+  offline: boolean,
+  rx: boolean | null,
+  tx: boolean | null,
+  config: MuteConfig,
+): 'LIVE' | 'MUTED' | 'MUTE DISABLED' | null {
+  if (offline)          return null;
+  if (config === 'off') return 'MUTE DISABLED';
+  if (rx === true)      return 'MUTED';
+  if (tx === true)      return 'MUTED';
+  if (rx === false)     return 'LIVE';
+  return null;
 }
 
 interface Props {
@@ -57,6 +84,12 @@ function formatDisplayName(raw: string): string {
     return `${parts[0]} ${parts[parts.length - 1][0]!.toUpperCase()}.`;
   }
   return raw;
+}
+
+function formatFrequency(hz: number | null): string {
+  if (!hz) return '';
+  const mhz = hz > 1_000_000 ? hz / 1_000_000 : hz > 1_000 ? hz / 1_000 : hz;
+  return `${mhz.toFixed(3)} MHz`;
 }
 
 function batteryColor(pct: number | null): string {
@@ -104,14 +137,19 @@ interface HUDCardProps {
   af: number;
   lifetime: number | null;
   signalHistory: number[];
+  rxMute: boolean | null;
+  txMute: boolean | null;
+  muteConfig: MuteConfig;
+  frequency: number | null;
   photoMap: Record<string, string>;
 }
 
 const HUDMonitorCard = memo(function HUDMonitorCard({
-  card, xIndex, af, lifetime, signalHistory, photoMap,
+  card, xIndex, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap,
 }: HUDCardProps) {
   const offline    = !card.txConnected;
   const muted      = card.mute === true;
+  const muteLabel  = getMuteLabel(offline, rxMute, txMute, muteConfig);
   const battery    = card.battery;
   const signal     = card.signal;
   const battClr    = batteryColor(battery);
@@ -150,13 +188,13 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
         background:           'rgba(255,255,255,0.05)',
         backdropFilter:       'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
-        border:                muted
+        border:                (muted && !offline)
           ? '1px solid rgba(239,68,68,0.7)'
           : isMismatch
           ? '1px solid rgba(245,158,11,0.55)'
           : '1px solid rgba(255,255,255,0.10)',
-        animation:             muted ? 'mutePulse 1.8s ease-in-out infinite' : undefined,
-        zIndex:                2,
+        animation:             (muted && !offline) ? 'mutePulse 1.8s ease-in-out infinite' : undefined,
+        zIndex:                (muted && !offline) ? 1 : 2,
       }}
     >
 
@@ -246,62 +284,52 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
             padding:        '0 24px',
             pointerEvents:  'none',
           }}>
-            {offline ? (
-              <span style={{
-                fontSize:      13,
+            <>
+              <div style={{
+                fontSize:      20,
                 fontWeight:    800,
-                color:         'rgba(255,255,255,0.22)',
-                letterSpacing: '0.12em',
-                textTransform: 'uppercase',
+                color:          offline ? 'rgba(255,255,255,0.25)' : muted ? '#EF4444' : '#ffffff',
+                textAlign:     'center',
+                letterSpacing: '-0.3px',
+                lineHeight:     1.15,
+                textShadow:    !offline && muted
+                  ? '0 0 14px rgba(239,68,68,0.9)'
+                  : !offline
+                  ? '0 2px 10px rgba(0,0,0,0.9)'
+                  : 'none',
+                overflow:      'hidden',
+                textOverflow:  'ellipsis',
+                whiteSpace:    'nowrap',
+                maxWidth:       156,
               }}>
-                NO LINK
-              </span>
-            ) : (
-              <>
-                <div style={{
-                  fontSize:      20,
-                  fontWeight:    800,
-                  color:          muted ? '#EF4444' : '#ffffff',
-                  textAlign:     'center',
-                  letterSpacing: '-0.3px',
-                  lineHeight:     1.15,
-                  textShadow:     muted
-                    ? '0 0 14px rgba(239,68,68,0.9)'
-                    : '0 2px 10px rgba(0,0,0,0.9)',
-                  overflow:      'hidden',
-                  textOverflow:  'ellipsis',
-                  whiteSpace:    'nowrap',
-                  maxWidth:       156,
+                {displayName}
+              </div>
+
+              {!offline && isMismatch && (
+                <span style={{
+                  fontSize:      9,
+                  color:         '#F59E0B',
+                  marginTop:     4,
+                  fontWeight:    700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
                 }}>
-                  {displayName}
+                  MISMATCH
+                </span>
+              )}
+
+              {!offline && signal !== null && (
+                <div style={{
+                  fontSize:   12,
+                  color:      'rgba(0,212,255,0.65)',
+                  fontFamily: 'ui-monospace, monospace',
+                  marginTop:   5,
+                  fontWeight:  600,
+                }}>
+                  {signal}%
                 </div>
-
-                {isMismatch && (
-                  <span style={{
-                    fontSize:      9,
-                    color:         '#F59E0B',
-                    marginTop:     4,
-                    fontWeight:    700,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                  }}>
-                    MISMATCH
-                  </span>
-                )}
-
-                {signal !== null && (
-                  <div style={{
-                    fontSize:   12,
-                    color:      'rgba(0,212,255,0.65)',
-                    fontFamily: 'ui-monospace, monospace',
-                    marginTop:   5,
-                    fontWeight:  600,
-                  }}>
-                    {signal}%
-                  </div>
-                )}
-              </>
-            )}
+              )}
+            </>
           </div>
         </div>
 
@@ -364,8 +392,8 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
           }} />
         )}
 
-        {/* LIVE / MUTED overlay */}
-        {!offline && (
+        {/* Status badge — priority: MUTE DISABLED > MUTED > LIVE */}
+        {muteLabel !== null && (
           <div style={{
             position:       'absolute',
             bottom:          130,
@@ -374,7 +402,18 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
             justifyContent: 'center',
             pointerEvents:  'none',
           }}>
-            {muted ? (
+            {muteLabel === 'MUTE DISABLED' ? (
+              <span style={{
+                fontSize:      26,
+                fontWeight:    900,
+                letterSpacing: '0.08em',
+                color:         '#F59E0B',
+                textShadow:   '0 0 14px rgba(245,158,11,0.7)',
+                textTransform: 'uppercase',
+              }}>
+                MUTE DISABLED
+              </span>
+            ) : muteLabel === 'MUTED' ? (
               <span style={{
                 fontSize:      48,
                 fontWeight:    900,
@@ -400,29 +439,50 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
           </div>
         )}
 
-        {/* Offline overlay */}
+        {/* Offline indicator — bottom of photo, no overlay so face stays visible */}
         {offline && (
           <div style={{
             position:       'absolute',
-            inset:           0,
-            background:    'rgba(0,0,0,0.72)',
+            bottom:          16,
+            left:            0,
+            right:           0,
             display:        'flex',
             flexDirection:  'column',
             alignItems:     'center',
-            justifyContent: 'center',
+            pointerEvents:  'none',
           }}>
-            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" strokeLinecap="round">
               <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10M12 2l-3 3m3-3l3 3" />
             </svg>
             <span style={{
-              fontSize:      20,
+              fontSize:      11,
               fontWeight:    800,
-              color:         'rgba(255,255,255,0.18)',
-              letterSpacing: '0.12em',
-              marginTop:     10,
+              color:         'rgba(255,255,255,0.45)',
+              letterSpacing: '0.14em',
+              marginTop:     5,
               textTransform: 'uppercase',
             }}>
               NO LINK
+            </span>
+          </div>
+        )}
+
+        {/* Frequency — bottom-right of photo, subtle mic-setup reference */}
+        {formatFrequency(frequency) && (
+          <div style={{
+            position:      'absolute',
+            bottom:         12,
+            right:          10,
+            pointerEvents: 'none',
+          }}>
+            <span style={{
+              fontSize:      9,
+              fontWeight:    600,
+              color:         'rgba(255, 255, 255, 0.2)',
+              fontFamily:    'ui-monospace, monospace',
+              letterSpacing: '0.05em',
+            }}>
+              {formatFrequency(frequency)}
             </span>
           </div>
         )}
@@ -519,10 +579,13 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 // ─── Main client component ─────────────────────────────────────────────────────
 
 export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap }: Props) {
-  const [cards,     setCards]     = useState<CardState[]>(initialCards);
-  const [afByRf,    setAfByRf]    = useState<Record<string, number>>({});
+  const [cards,        setCards]        = useState<CardState[]>(initialCards);
+  const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
   const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
-  const [sparklines, setSparklines] = useState<Record<string, number[]>>({});
+  const [sparklines,   setSparklines]   = useState<Record<string, number[]>>({});
+  const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -560,6 +623,7 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
             txConnected:   u.txConnected,
             hardwareName:  u.txName ?? c.hardwareName,
             activeAntenna: u.activeAntenna,
+            frequency:     u.frequency != null ? u.frequency : c.frequency,
           } : c,
         ));
 
@@ -567,6 +631,12 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
           setAfByRf(prev => ({ ...prev, [rfKey]: u.af! }));
         if (u.batteryLifetime != null)
           setLifetimeByRf(prev => ({ ...prev, [rfKey]: u.batteryLifetime! }));
+        if (u.rxMute !== undefined)
+          setRxMuteByRf(prev => ({ ...prev, [rfKey]: u.rxMute! }));
+        if (u.txMute !== undefined)
+          setTxMuteByRf(prev => ({ ...prev, [rfKey]: u.txMute! }));
+        if (u.muteConfig !== undefined)
+          setMuteConfigByRf(prev => ({ ...prev, [rfKey]: u.muteConfig! }));
         if (u.signal !== null)
           setSparklines(prev => ({
             ...prev,
@@ -627,6 +697,10 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
               af={afByRf[card.rfKey] ?? 0}
               lifetime={lifetimeByRf[card.rfKey] ?? null}
               signalHistory={sparklines[card.rfKey] ?? []}
+              rxMute={rxMuteByRf[card.rfKey] ?? null}
+              txMute={txMuteByRf[card.rfKey] ?? null}
+              muteConfig={muteConfigByRf[card.rfKey] ?? null}
+              frequency={card.frequency}
               photoMap={photoMap}
             />
           ))}
