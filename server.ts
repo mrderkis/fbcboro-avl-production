@@ -100,7 +100,7 @@ function runPcoSync(io: IOServer, label: string): void {
 const dev  = process.env.NODE_ENV !== 'production';
 const port = parseInt(process.env.PORT ?? '3000', 10);
 
-const app     = next({ dev, turbopack: dev });
+const app     = next({ dev });
 const handler = app.getRequestHandler();
 
 app.prepare().then(async () => {

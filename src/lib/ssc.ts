@@ -161,11 +161,23 @@ function buildSubscribeMsg(): Buffer {
 // ─── ReceiverManager ─────────────────────────────────────────────────────────
 
 class ReceiverManager {
-  private readonly sockets  = new Map<string, dgram.Socket>();
-  private readonly state    = new Map<string, ReceiverState>();
-  private readonly renewals = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly sockets      = new Map<string, dgram.Socket>();
+  private readonly state        = new Map<string, ReceiverState>();
+  private readonly renewals     = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly lastErrLogMs = new Map<string, number>();
   private io: IOServer | null = null;
   private ipChannelToRf: Record<string, string> = {};
+
+  // Suppress repeated errors for the same IP — on Windows, UDP sockets surface
+  // ICMP "unreachable" errors for every send when a receiver is off-network.
+  private rateLogError(ip: string, msg: string): void {
+    const now  = Date.now();
+    const last = this.lastErrLogMs.get(ip) ?? 0;
+    if (now - last > 30_000) {
+      console.error(`[SSC] ${msg}`);
+      this.lastErrLogMs.set(ip, now);
+    }
+  }
 
   init(io: IOServer, receiverIPs: string[], channelMap?: Record<string, string>): void {
     this.io = io;
@@ -191,7 +203,7 @@ class ReceiverManager {
     this.sockets.set(ip, socket);
 
     socket.on('error', (err) => {
-      console.error(`[SSC] socket error for ${ip}:`, err.message);
+      this.rateLogError(ip, `socket error for ${ip}: ${err.message}`);
     });
 
     socket.on('message', (msg: Buffer) => {
@@ -216,7 +228,7 @@ class ReceiverManager {
   private sendSubscription(socket: dgram.Socket, ip: string): void {
     const msg = buildSubscribeMsg();
     socket.send(msg, SSC_PORT, ip, (err) => {
-      if (err) console.error(`[SSC] subscribe failed for ${ip}:`, err.message);
+      if (err) this.rateLogError(ip, `subscribe failed for ${ip}: ${err.message}`);
     });
   }
 
@@ -496,6 +508,7 @@ class ReceiverManager {
     }
     this.sockets.clear();
     this.state.clear();
+    this.lastErrLogMs.clear();
 
     this.ipChannelToRf = channelMap ?? buildIpChannelMap(receiverIPs);
     for (const ip of receiverIPs) this.connectToReceiver(ip);
@@ -529,7 +542,7 @@ class ReceiverManager {
       return;
     }
     socket.send(msg, SSC_PORT, ip, (err) => {
-      if (err) console.error(`[SSC] send failed for ${ip}:`, err.message);
+      if (err) this.rateLogError(ip, `send failed for ${ip}: ${err.message}`);
     });
   }
 
