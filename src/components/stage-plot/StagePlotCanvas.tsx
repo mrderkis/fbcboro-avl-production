@@ -106,10 +106,20 @@ function snapToGrid(v: number): number {
 }
 
 function lookupPhoto(photoMap: Record<string, string>, ...candidates: (string | null | undefined)[]): string | null {
+  function tryKey(k: string): string | null {
+    return photoMap[k] ?? photoMap[k.toLowerCase()] ?? photoMap[k.toLowerCase().replace(/_/g, ' ')] ?? null;
+  }
   for (const c of candidates) {
     if (!c) continue;
-    const found = photoMap[c] ?? photoMap[c.toLowerCase()] ?? photoMap[c.toLowerCase().replace(/_/g, ' ')];
-    if (found) return found;
+    const direct = tryKey(c);
+    if (direct) return direct;
+    // For full names like "Bill Crawford", also try "Bill_C" then "Bill"
+    if (c.includes(' ')) {
+      const parts = c.trim().split(/\s+/);
+      const derived = `${parts[0]}_${parts.at(-1)![0]!.toUpperCase()}`;
+      const r = tryKey(derived) ?? tryKey(parts[0]!);
+      if (r) return r;
+    }
   }
   return null;
 }

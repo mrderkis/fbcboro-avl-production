@@ -36,11 +36,24 @@ function formatDisplayName(raw: string): string {
   return raw;
 }
 
-function lookupPhoto(hwName: string, photoMap: Record<string, string>): string | null {
-  if (!hwName) return null;
-  // Try direct → lowercase → canonical (lowercase + underscores→spaces)
-  const canonical = hwName.toLowerCase().replace(/_/g, ' ');
-  return photoMap[hwName] ?? photoMap[hwName.toLowerCase()] ?? photoMap[canonical] ?? null;
+function lookupPhoto(hwName: string, photoMap: Record<string, string>, pcoName?: string): string | null {
+  function tryKey(k: string): string | null {
+    return photoMap[k] ?? photoMap[k.toLowerCase()] ?? photoMap[k.toLowerCase().replace(/_/g, ' ')] ?? null;
+  }
+  // For a full name like "Bill Crawford", also try "Bill_C" and "Bill"
+  function tryName(name: string): string | null {
+    const direct = tryKey(name);
+    if (direct) return direct;
+    if (name.includes(' ')) {
+      const parts = name.trim().split(/\s+/);
+      const derived = `${parts[0]}_${parts.at(-1)![0]!.toUpperCase()}`;
+      return tryKey(derived) ?? tryKey(parts[0]!) ?? null;
+    }
+    return null;
+  }
+  if (hwName) { const r = tryName(hwName); if (r) return r; }
+  if (pcoName) { const r = tryName(pcoName); if (r) return r; }
+  return null;
 }
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -187,7 +200,7 @@ export const MonitorCard = memo(function MonitorCard({
   ));
 
   const borderColor = offline ? '#27272a' : isMismatched ? '#f59e0b' : '#ffffff';
-  const photo       = lookupPhoto(card.hardwareName, photoMap);
+  const photo       = lookupPhoto(card.hardwareName, photoMap, card.name);
 
   return (
     <div
@@ -380,7 +393,7 @@ const GridCard = memo(function GridCard({
     card.battery < 20    ? 'text-red-500'   :
     card.battery < 50    ? 'text-amber-400' : 'text-emerald-400';
 
-  const photo = lookupPhoto(card.hardwareName, photoMap);
+  const photo = lookupPhoto(card.hardwareName, photoMap, card.name);
 
   return (
     <div
