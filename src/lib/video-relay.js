@@ -15,7 +15,7 @@ const Stream = require('node-rtsp-stream');
 /** @type {{ stop: () => void } | null} */
 let activeStream = null;
 
-const RTSP_URL = 'rtsp://192.168.8.217:554/live';
+const RTSP_URL = 'rtsp://192.168.45.216:8554/main/av';
 const WS_PORT  = 9999;
 
 function startRelay() {

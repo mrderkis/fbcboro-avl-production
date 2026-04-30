@@ -199,8 +199,8 @@ export function StagePlotCanvas({
 
   const socketRef      = useRef<{ emit: (ev: string, d: unknown) => void } | null>(null);
   const lastEmitMsRef  = useRef<number>(0);
-  const videoCanvasRef = useRef<HTMLCanvasElement>(null);
-  const jsmpegRef      = useRef<{ destroy(): void } | null>(null);
+  const videoWrapperRef = useRef<HTMLDivElement>(null);
+  const jsmpegRef       = useRef<{ destroy(): void } | null>(null);
   const [videoEnabled, setVideoEnabled] = useState(false);
 
   // ── Socket.io ─────────────────────────────────────────────────────────────────
@@ -274,16 +274,15 @@ export function StagePlotCanvas({
     }
     let destroyed = false;
     (async () => {
-      const canvasEl = videoCanvasRef.current;
-      if (!canvasEl) return;
+      const wrapperEl = videoWrapperRef.current;
+      if (!wrapperEl) return;
       const { default: JSMpeg } = await import('jsmpeg-player');
       if (destroyed) return;
       const wsUrl = `ws://${window.location.hostname}:9999`;
-      jsmpegRef.current = new JSMpeg.Player(wsUrl, {
-        canvas: canvasEl,
+      jsmpegRef.current = new JSMpeg.VideoElement(wrapperEl, wsUrl, {
         autoplay: true,
-        audio: false,
-        loop: false,
+        control: false,
+        picMode: true,
       }) as { destroy(): void };
     })();
     return () => {
@@ -430,6 +429,7 @@ export function StagePlotCanvas({
           0%, 100% { box-shadow: 0 0 8px 2px rgba(239,68,68,0.3); }
           50%       { box-shadow: 0 0 20px 5px rgba(239,68,68,0.65); }
         }
+        .video-bg canvas { width: 100% !important; height: 100% !important; }
       `}</style>
 
       {/* Header — hidden in fullscreen */}
@@ -497,6 +497,27 @@ export function StagePlotCanvas({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
         >
+          {/* Video background — fullscreen OBS mode only */}
+          {fullscreen && (
+            <div
+              ref={videoWrapperRef}
+              className="video-bg"
+              style={{
+                position:      'absolute',
+                left:           0,
+                top:            0,
+                width:          STAGE_W,
+                height:         STAGE_H,
+                overflow:      'hidden',
+                opacity:        0.25,
+                filter:        'blur(3px) grayscale(40%)',
+                pointerEvents: 'none',
+                zIndex:         0,
+                display:        videoEnabled ? 'block' : 'none',
+              }}
+            />
+          )}
+
           {/* Gradient veil — hidden in fullscreen (transparent OBS mode) */}
           {!fullscreen && (
             <div style={{
