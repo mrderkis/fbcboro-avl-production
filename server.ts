@@ -22,10 +22,8 @@ import { readSettings, buildChannelMap } from './src/lib/settings';
 import type { Server as IOServer } from 'socket.io';
 
 const _require = createRequire(import.meta.url);
-const videoRelay = _require('./src/lib/video-relay') as {
-  startRelay(): void;
-  stopRelay(): void;
-  isRunning(): boolean;
+const { startSnapshotService } = _require('./src/lib/snapshot-service') as {
+  startSnapshotService(): void;
 };
 
 const PCO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -159,16 +157,6 @@ app.prepare().then(async () => {
       socket.broadcast.emit('stage:puck-move', data);
     });
 
-    // Video relay toggle
-    socket.emit('video:status', { running: videoRelay.isRunning() });
-    socket.on('video:start', () => {
-      videoRelay.startRelay();
-      io.emit('video:status', { running: true });
-    });
-    socket.on('video:stop', () => {
-      videoRelay.stopRelay();
-      io.emit('video:status', { running: false });
-    });
   });
 
   // ── Initialise Sennheiser receiver monitoring ──
@@ -198,5 +186,6 @@ app.prepare().then(async () => {
 
   httpServer.listen(port, () => {
     console.log(`> Ready on http://localhost:${port}`);
+    startSnapshotService();
   });
 });

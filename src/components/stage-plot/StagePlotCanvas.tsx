@@ -199,9 +199,13 @@ export function StagePlotCanvas({
 
   const socketRef      = useRef<{ emit: (ev: string, d: unknown) => void } | null>(null);
   const lastEmitMsRef  = useRef<number>(0);
-  const videoWrapperRef = useRef<HTMLDivElement>(null);
-  const jsmpegRef       = useRef<{ destroy(): void } | null>(null);
-  const [videoEnabled, setVideoEnabled] = useState(false);
+
+  // Cache-bust the snapshot background every 20 s (matches the capture interval)
+  const [bgTimestamp, setBgTimestamp] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setBgTimestamp(Date.now()), 20_000);
+    return () => clearInterval(id);
+  }, []);
 
   // ── Socket.io ─────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -237,11 +241,6 @@ export function StagePlotCanvas({
         setPositions(prev => ({ ...prev, [data.posKey]: { x: data.x, y: data.y } }));
       });
 
-      // Video relay state
-      socket.on('video:status', (data: { running: boolean }) => {
-        setVideoEnabled(data.running);
-      });
-
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
     })();
     return () => cleanup?.();
@@ -264,33 +263,6 @@ export function StagePlotCanvas({
     obs.observe(el);
     return () => obs.disconnect();
   }, [fullscreen]);
-
-  // ── JSMpeg video background (fullscreen OBS mode only) ──────────────────────
-  useEffect(() => {
-    if (!fullscreen || !videoEnabled) {
-      jsmpegRef.current?.destroy();
-      jsmpegRef.current = null;
-      return;
-    }
-    let destroyed = false;
-    (async () => {
-      const wrapperEl = videoWrapperRef.current;
-      if (!wrapperEl) return;
-      const { default: JSMpeg } = await import('jsmpeg-player');
-      if (destroyed) return;
-      const wsUrl = `ws://${window.location.hostname}:9999`;
-      jsmpegRef.current = new JSMpeg.VideoElement(wrapperEl, wsUrl, {
-        autoplay: true,
-        control: false,
-        picMode: true,
-      }) as { destroy(): void };
-    })();
-    return () => {
-      destroyed = true;
-      jsmpegRef.current?.destroy();
-      jsmpegRef.current = null;
-    };
-  }, [fullscreen, videoEnabled]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -429,7 +401,6 @@ export function StagePlotCanvas({
           0%, 100% { box-shadow: 0 0 8px 2px rgba(239,68,68,0.3); }
           50%       { box-shadow: 0 0 20px 5px rgba(239,68,68,0.65); }
         }
-        .video-bg canvas { width: 100% !important; height: 100% !important; }
       `}</style>
 
       {/* Header — hidden in fullscreen */}
@@ -486,9 +457,6 @@ export function StagePlotCanvas({
               marginLeft: -(STAGE_W / 2),
               marginTop:  -(STAGE_H / 2),
             }),
-            backgroundImage:    fullscreen ? undefined : `url('${stageImage}')`,
-            backgroundSize:     'cover',
-            backgroundPosition: 'center',
             backgroundColor:    fullscreen ? 'transparent' : '#08080f',
             touchAction:        'none',
           }}
@@ -497,26 +465,18 @@ export function StagePlotCanvas({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
         >
-          {/* Video background — fullscreen OBS mode only */}
-          {fullscreen && (
-            <div
-              ref={videoWrapperRef}
-              className="video-bg"
-              style={{
-                position:      'absolute',
-                left:           0,
-                top:            0,
-                width:          STAGE_W,
-                height:         STAGE_H,
-                overflow:      'hidden',
-                opacity:        0.25,
-                filter:        'blur(3px) grayscale(40%)',
-                pointerEvents: 'none',
-                zIndex:         0,
-                display:        videoEnabled ? 'block' : 'none',
-              }}
-            />
-          )}
+          {/* Snapshot background — refreshes every 20 s to match capture interval */}
+          <div style={{
+            position:           'absolute',
+            inset:               0,
+            backgroundImage:    `url('/stage-bg.jpg?t=${bgTimestamp}')`,
+            backgroundSize:     'cover',
+            backgroundPosition: 'center',
+            opacity:             0.3,
+            filter:             'blur(2px)',
+            pointerEvents:      'none',
+            zIndex:              0,
+          }} />
 
           {/* Gradient veil — hidden in fullscreen (transparent OBS mode) */}
           {!fullscreen && (

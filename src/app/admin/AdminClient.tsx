@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useTransition, useCallback } from 'react';
+import { useState, useEffect, useTransition, useCallback } from 'react';
 import Link from 'next/link';
 import { syncAction } from '@/app/actions/pco';
 import {
@@ -132,25 +132,6 @@ export function AdminClient({ initial, lastSynced }: Props) {
       push(r.success ? 'Monitor layout saved.' : (r.error ?? 'Save failed'), r.success);
     });
   };
-
-  // ── Video relay ──────────────────────────────────────────────────────────────
-  const videoSocketRef = useRef<{ emit: (ev: string) => void; disconnect: () => void } | null>(null);
-  const [videoRunning, setVideoRunning] = useState(false);
-
-  useEffect(() => {
-    let cleanup: (() => void) | undefined;
-    (async () => {
-      const { io: ioClient } = await import('socket.io-client');
-      const socket = ioClient({ path: '/api/socket' });
-      videoSocketRef.current = socket;
-      socket.on('video:status', (data: { running: boolean }) => setVideoRunning(data.running));
-      cleanup = () => { socket.disconnect(); videoSocketRef.current = null; };
-    })();
-    return () => cleanup?.();
-  }, []);
-
-  const handleVideoStart = useCallback(() => { videoSocketRef.current?.emit('video:start'); }, []);
-  const handleVideoStop  = useCallback(() => { videoSocketRef.current?.emit('video:stop');  }, []);
 
   // ── Heartbeat (polls every 8 s) ──────────────────────────────────────────────
   const [heartbeat, setHeartbeat] = useState<HeartbeatEntry[]>([]);
@@ -319,26 +300,6 @@ export function AdminClient({ initial, lastSynced }: Props) {
             <p className="text-zinc-600 text-xs mt-1">
               IPs are assigned RF channels in order: first IP → RF1/RF2, second → RF3/RF4, etc.
               Saving applies the new configuration immediately — no server restart needed.
-            </p>
-          </div>
-        </Section>
-
-        {/* ── Video Relay ── */}
-        <Section title="Video Relay">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${videoRunning ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'}`} />
-              <span className="text-sm text-zinc-300">
-                {videoRunning ? 'Relay running — streaming to stage-plot pages' : 'Relay stopped'}
-              </span>
-            </div>
-            <div className="flex gap-3">
-              {videoRunning
-                ? btn('Stop Relay', handleVideoStop, false, 'ghost')
-                : btn('Start Relay', handleVideoStart)}
-            </div>
-            <p className="text-zinc-600 text-xs">
-              Pulls RTSP from 192.168.8.217:554 and streams MPEG1 to /stage-plot-back and /stage-plot-front over WebSocket port 9999. FFmpeg must be installed and on PATH.
             </p>
           </div>
         </Section>
