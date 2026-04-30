@@ -199,6 +199,9 @@ export function StagePlotCanvas({
 
   const socketRef      = useRef<{ emit: (ev: string, d: unknown) => void } | null>(null);
   const lastEmitMsRef  = useRef<number>(0);
+  const videoCanvasRef = useRef<HTMLCanvasElement>(null);
+  const jsmpegRef      = useRef<{ destroy(): void } | null>(null);
+  const [videoEnabled, setVideoEnabled] = useState(false);
 
   // ── Socket.io ─────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -234,6 +237,11 @@ export function StagePlotCanvas({
         setPositions(prev => ({ ...prev, [data.posKey]: { x: data.x, y: data.y } }));
       });
 
+      // Video relay state
+      socket.on('video:status', (data: { running: boolean }) => {
+        setVideoEnabled(data.running);
+      });
+
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
     })();
     return () => cleanup?.();
@@ -256,6 +264,34 @@ export function StagePlotCanvas({
     obs.observe(el);
     return () => obs.disconnect();
   }, [fullscreen]);
+
+  // ── JSMpeg video background (fullscreen OBS mode only) ──────────────────────
+  useEffect(() => {
+    if (!fullscreen || !videoEnabled) {
+      jsmpegRef.current?.destroy();
+      jsmpegRef.current = null;
+      return;
+    }
+    let destroyed = false;
+    (async () => {
+      const canvasEl = videoCanvasRef.current;
+      if (!canvasEl) return;
+      const { default: JSMpeg } = await import('jsmpeg-player');
+      if (destroyed) return;
+      const wsUrl = `ws://${window.location.hostname}:9999`;
+      jsmpegRef.current = new JSMpeg.Player(wsUrl, {
+        canvas: canvasEl,
+        autoplay: true,
+        audio: false,
+        loop: false,
+      }) as { destroy(): void };
+    })();
+    return () => {
+      destroyed = true;
+      jsmpegRef.current?.destroy();
+      jsmpegRef.current = null;
+    };
+  }, [fullscreen, videoEnabled]);
 
   useEffect(() => {
     if (!fullscreen) return;
