@@ -2,6 +2,30 @@
 
 import { useState, useEffect, useRef, useLayoutEffect, memo } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
+import type { SongAssignment } from '@/lib/pco';
+
+function getNameForms(name: string): string[] {
+  if (!name) return [];
+  const clean = name.replace(/\.$/, '').replace(/_/g, ' ').trim().toLowerCase();
+  const parts = clean.split(/\s+/);
+  const forms: string[] = [clean];
+  if (parts.length >= 2 && parts[1]) forms.push(`${parts[0]} ${parts[1][0]}`);
+  if (parts[0]) forms.push(parts[0]);
+  return [...new Set(forms)];
+}
+
+function leaderMatchesCard(leader: string, cardName: string, hwName: string, nickname?: string): boolean {
+  const l = leader.trim().toLowerCase();
+  if (l.length <= 1) return false;
+  // Primary: direct match against receiver hardware name
+  if (hwName && hwName.trim().toLowerCase() === l) return true;
+  // Secondary: name forms (PCO name, nickname) for cases without a programmed hw name
+  const cardForms = new Set([
+    ...getNameForms(cardName),
+    ...(nickname ? getNameForms(nickname) : []),
+  ]);
+  return getNameForms(leader).some(f => f.length > 1 && cardForms.has(f));
+}
 
 // ─── Canvas / Card constants ───────────────────────────────────────────────────
 
@@ -69,7 +93,8 @@ interface Props {
   initialCards: CardState[];
   ipChannelToRf: Record<string, string>;
   bgImage: string;
-  photoMap: Record<string, string>;
+  photoMap: Record<string, string[]>;
+  songAssignments: SongAssignment[];
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -141,12 +166,14 @@ interface HUDCardProps {
   txMute: boolean | null;
   muteConfig: MuteConfig;
   frequency: number | null;
-  photoMap: Record<string, string>;
+  photoMap: Record<string, string[]>;
+  songAssignments: SongAssignment[];
 }
 
 const HUDMonitorCard = memo(function HUDMonitorCard({
-  card, xIndex, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap,
+  card, xIndex, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap, songAssignments,
 }: HUDCardProps) {
+  const matchedSongs = songAssignments.filter(sa => leaderMatchesCard(sa.leader, card.name, card.hardwareName, card.nickname));
   const offline    = !card.txConnected;
   const muted      = card.mute === true;
   const muteLabel  = getMuteLabel(offline, rxMute, txMute, muteConfig);
@@ -156,12 +183,25 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
   const displayName = formatDisplayName(card.hardwareName || card.name || card.rfKey);
 
   // Photo: direct → lowercase → canonical (lowercase + underscores→spaces)
-  const hw          = card.hardwareName;
-  const canonical   = hw.toLowerCase().replace(/_/g, ' ');
-  const photoSrc    = hw
-    ? (photoMap[hw] ?? photoMap[hw.toLowerCase()] ?? photoMap[canonical] ?? SILHOUETTE)
-    : SILHOUETTE;
-  const isSilhouette = photoSrc === SILHOUETTE;
+  const hw        = card.hardwareName;
+  const canonical = hw.toLowerCase().replace(/_/g, ' ');
+  const photosArr = hw
+    ? (photoMap[hw] ?? photoMap[hw.toLowerCase()] ?? photoMap[canonical] ?? null)
+    : null;
+  const photos      = photosArr && photosArr.length > 0 ? photosArr : [SILHOUETTE];
+  const isSilhouette = photos[0] === SILHOUETTE;
+
+  const [photoIdx, setPhotoIdx] = useState(0);
+  useEffect(() => {
+    if (photos.length <= 1) return;
+    const timer = setInterval(
+      () => setPhotoIdx(i => (i + 1) % photos.length),
+      25000 + xIndex * 700,
+    );
+    return () => clearInterval(timer);
+  // photos.length is stable per card; xIndex never changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photos.length, xIndex]);
 
   const isMismatch = !!(card.name && card.hardwareName &&
     card.hardwareName.toLowerCase().trim() !== card.name.slice(0, 8).toLowerCase().trim());
@@ -337,31 +377,37 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
         <div style={{ marginTop: 8, padding: '0 2px' }}>
           <Sparkline history={signalHistory} width={207} height={36} />
         </div>
+
       </div>
 
       {/* ── PHOTO SECTION (fills remaining height) ── */}
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-        {/* Singer PNG — cover fills the full card width, face anchored at top */}
-        <img
-          src={photoSrc}
-          alt={displayName}
-          loading="eager"
-          style={{
-            position:       'absolute',
-            inset:           0,
-            width:          '100%',
-            height:         '100%',
-            objectFit:      'cover',
-            objectPosition: 'center top',
-            filter:          isSilhouette ? 'blur(3px) brightness(0.55)' : undefined,
-            transition:     'filter 0.4s ease',
-          }}
-          onError={(e) => {
-            const el = e.target as HTMLImageElement;
-            if (!el.src.endsWith(SILHOUETTE)) el.src = SILHOUETTE;
-            else el.style.display = 'none';
-          }}
-        />
+        {/* Singer photos — stacked for crossfade slideshow */}
+        {photos.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={src}
+            src={src}
+            alt={displayName}
+            loading="eager"
+            style={{
+              position:       'absolute',
+              inset:           0,
+              width:          '100%',
+              height:         '100%',
+              objectFit:      'cover',
+              objectPosition: 'center top',
+              opacity:         i === photoIdx ? 1 : 0,
+              transition:     'opacity 2.5s ease-in-out',
+              filter:          isSilhouette ? 'blur(3px) brightness(0.55)' : undefined,
+            }}
+            onError={(e) => {
+              const el = e.target as HTMLImageElement;
+              if (!el.src.endsWith(SILHOUETTE)) el.src = SILHOUETTE;
+              else el.style.display = 'none';
+            }}
+          />
+        ))}
 
         {/* Top fade — blends into header */}
         <div style={{
@@ -371,6 +417,29 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
           background:    'linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, transparent 100%)',
           pointerEvents: 'none',
         }} />
+
+        {/* Song leader assignments — overlaid at top of photo */}
+        {matchedSongs.length > 0 && (
+          <div style={{
+            position:       'absolute',
+            top:             8,
+            left:            0,
+            right:           0,
+            display:        'flex',
+            flexDirection:  'column',
+            alignItems:     'center',
+            gap:             2,
+            pointerEvents:  'none',
+          }}>
+            {matchedSongs.map((sa, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
+                <span style={{ color: '#00D4FF', fontSize: 10, fontWeight: 700, flexShrink: 0 }}>♪</span>
+                <span style={{ color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 130 }}>{sa.song}</span>
+                <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 9, fontWeight: 600, flexShrink: 0 }}>· {sa.role}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Bottom block — solid floor covers the cropped legs, then fades upward */}
         <div style={{
@@ -578,7 +647,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 
 // ─── Main client component ─────────────────────────────────────────────────────
 
-export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap }: Props) {
+export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap, songAssignments }: Props) {
   const [cards,        setCards]        = useState<CardState[]>(initialCards);
   const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
   const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
@@ -702,6 +771,7 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
               muteConfig={muteConfigByRf[card.rfKey] ?? null}
               frequency={card.frequency}
               photoMap={photoMap}
+              songAssignments={songAssignments}
             />
           ))}
         </div>

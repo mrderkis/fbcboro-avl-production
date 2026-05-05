@@ -2,11 +2,12 @@
   "planId": "88347588",
   "planTitle": "Forgiving What You Can't Forget",
   "planDate": "2026-05-10T08:15:00Z",
-  "lastSynced": "2026-05-05T00:53:53.107Z",
+  "lastSynced": "2026-05-05T05:07:57.677Z",
   "vocalists": [
     {
       "id": "1293809380",
       "name": "Jeff Brazell",
+      "nickname": "JEFF",
       "team": "Vocalists",
       "position": "RF1 - FRONTLINE",
       "micAssignment": "RF1",
@@ -23,6 +24,7 @@
     {
       "id": "1304688422",
       "name": "Allen Hackle",
+      "nickname": "ALLEN",
       "team": "Vocalists",
       "position": "RF11 - 8:15 BGV - TENOR/BASS",
       "micAssignment": "RF11",
@@ -39,6 +41,7 @@
     {
       "id": "1304685735",
       "name": "Olivia Riner",
+      "nickname": "OLIVIA R",
       "team": "Vocalists",
       "position": "RF3 - FRONTLINE",
       "micAssignment": "RF3",
@@ -47,6 +50,7 @@
     {
       "id": "1304686104",
       "name": "Alan Tyson",
+      "nickname": "ALAN T",
       "team": "Vocalists",
       "position": "RF4 - FRONTLINE",
       "micAssignment": "RF4",
@@ -55,6 +59,7 @@
     {
       "id": "1304686724",
       "name": "Mandy Fortune",
+      "nickname": "MANDY",
       "team": "Vocalists",
       "position": "RF5 - BGV - SOPRANO",
       "micAssignment": "RF5",
@@ -63,6 +68,7 @@
     {
       "id": "1304690623",
       "name": "Jeanie Jewell",
+      "nickname": "JEANIE",
       "team": "Vocalists",
       "position": "RF6 - BGV - ALTO",
       "micAssignment": "RF6",
@@ -71,6 +77,7 @@
     {
       "id": "1304687718",
       "name": "Timothy Johnson",
+      "nickname": "TIM J",
       "team": "Vocalists",
       "position": "RF7 - BGV - TENOR",
       "micAssignment": "RF7",
@@ -79,6 +86,7 @@
     {
       "id": "1304688024",
       "name": "Ron Price",
+      "nickname": "RON P",
       "team": "Vocalists",
       "position": "RF8 - BGV - BASS",
       "micAssignment": "RF8",
@@ -87,6 +95,7 @@
     {
       "id": "1304688185",
       "name": "Wendy Hitchcock",
+      "nickname": "WENDY",
       "team": "Vocalists",
       "position": "RF9 - 8:15 BGV - SOPRANO",
       "micAssignment": "RF9",
@@ -149,6 +158,28 @@
       "position": "Piano",
       "micAssignment": null,
       "status": "C"
+    }
+  ],
+  "songAssignments": [
+    {
+      "song": "To God Be The Glory",
+      "leader": "Jeff",
+      "role": "Lead"
+    },
+    {
+      "song": "Goodness Of God",
+      "leader": "Lauren",
+      "role": "Lead"
+    },
+    {
+      "song": "Behold Our God",
+      "leader": "Jeff",
+      "role": "Lead"
+    },
+    {
+      "song": "Christus Victor (Amen)",
+      "leader": "Olivia R",
+      "role": "Solo"
     }
   ]
 }

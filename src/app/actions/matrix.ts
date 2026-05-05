@@ -1,0 +1,633 @@
+'use server';
+
+import { promises as fs } from 'fs';
+import path from 'path';
+
+// ─── Interfaces ───────────────────────────────────────────────────────────────
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  position: string;
+  status: 'C' | 'U' | 'D';
+  notificationsSent: boolean;
+}
+
+export interface PlanItem {
+  id: string;
+  title: string;
+  type: string;
+  songLeader?: string;
+}
+
+export interface TeamCategory {
+  id: string;
+  name: string;
+  members: TeamMember[];
+  isEmpty: boolean;
+}
+
+export interface DashboardPlan {
+  id: string;
+  date: string;
+  startTime: string | null;
+  title: string;
+  series: string;
+  isComplete: boolean;
+  items: PlanItem[];
+  declined: TeamMember[];
+  blockouts?: string[];
+  teams: {
+    vocalists: TeamCategory;
+    rhythm: TeamCategory;
+    tech: TeamCategory;
+    orchestra: TeamCategory;
+    safety: TeamCategory;
+    additionalSeating: TeamCategory;
+  };
+}
+
+export interface SpecialPlanItem {
+  title: string;
+  type: string;
+}
+
+export interface SpecialPlan {
+  id: number;
+  exists: boolean;
+  date: string;
+  items: SpecialPlanItem[];
+}
+
+// ─── Raw PCO Interfaces ───────────────────────────────────────────────────────
+
+interface PCORawResponse<T, I = unknown> {
+  data: T[];
+  included?: I[];
+}
+
+interface PCORawPlan {
+  id: string;
+  attributes: {
+    dates: string | null;
+    sort_date: string;
+    title: string | null;
+    series_title: string | null;
+  };
+  relationships: { plan_times: { data: { id: string; type: string }[] } };
+}
+
+interface PCORawPlanTime {
+  id: string;
+  type: 'PlanTime';
+  attributes: { starts_at: string; time_type: string };
+}
+
+interface PCORawItem {
+  id: string;
+  attributes: {
+    title: string | null;
+    item_type: string | null;
+    description?: string | null;
+  };
+  relationships?: {
+    item_assignments?: { data?: { id: string; type: string }[] };
+  };
+}
+
+interface PCORawTeamMember {
+  id: string;
+  attributes: {
+    status: 'C' | 'U' | 'D';
+    team_position_name: string | null;
+    name: string | null;
+    prepare_notification: boolean;
+  };
+  relationships: {
+    team?: { data?: { id: string } | null } | null;
+    person?: { data?: { id: string } | null } | null;
+  };
+}
+
+interface PCOBlockout {
+  id: string;
+  attributes: {
+    starts_at: string;
+    ends_at: string;
+    group_identifier: string | null;
+    reason: string | null;
+  };
+}
+
+interface FormattedBlockout {
+  id: string;
+  personId: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  groupId: string | null;
+}
+
+interface PCORawPerson {
+  id: string;
+  type?: string;
+  attributes?: {
+    name?: string | null;
+    full_name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+  };
+}
+
+interface PCOIncludedItem {
+  id: string;
+  type: string;
+  attributes?: {
+    name?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+  };
+  relationships?: {
+    assignable?: { data?: { id: string; type: string } | null };
+  };
+}
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const PCO_BASE = 'https://api.planningcenteronline.com/services/v2';
+const SERVICE_TYPE_ID = '22562';
+const TARGET_TEAMS = {
+  vocalists: '6390329',
+  rhythm: '2464005',
+  tech: '71878',
+  orchestra: '71876',
+  safety: '4026892',
+  additionalSeating: '7184559',
+};
+const SPECIAL_SERVICE_IDS = [415926, 1464487];
+const IGNORED_SLOTS_PATH = path.join(process.cwd(), 'ignored-slots.json');
+const CACHE_TTL_MS = 60_000;
+
+// ─── Local PCO Fetch ──────────────────────────────────────────────────────────
+// Handles 429 rate limits and network drops with exponential backoff.
+
+async function pcoFetch(
+  url: string,
+  options: RequestInit = {},
+  retries = 3
+): Promise<Response> {
+  try {
+    const res = await fetch(url, options);
+    if (res.status === 429 && retries > 0) {
+      const retryAfter = res.headers.get('Retry-After');
+      const wait = retryAfter ? parseInt(retryAfter, 10) : 20;
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      return pcoFetch(url, options, retries - 1);
+    }
+    return res;
+  } catch (err) {
+    if (retries > 0) {
+      const backoff = (4 - retries) * 2000;
+      await new Promise((r) => setTimeout(r, backoff));
+      return pcoFetch(url, options, retries - 1);
+    }
+    throw err;
+  }
+}
+
+// ─── Server-Side Cache ────────────────────────────────────────────────────────
+// One set of PCO calls per minute regardless of how many browser tabs are open.
+
+interface MatrixCacheStore {
+  data: Map<number, DashboardPlan[]>;
+  expiresAt: Map<number, number>;
+  lock: Map<number, Promise<DashboardPlan[]>>;
+  specialData: SpecialPlan[] | null;
+  specialExpiresAt: number;
+  specialLock: Promise<SpecialPlan[]> | null;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __PCO_MATRIX_CACHE__: MatrixCacheStore | undefined;
+}
+
+function getMatrixCache(): MatrixCacheStore {
+  if (!globalThis.__PCO_MATRIX_CACHE__) {
+    globalThis.__PCO_MATRIX_CACHE__ = {
+      data: new Map(),
+      expiresAt: new Map(),
+      lock: new Map(),
+      specialData: null,
+      specialExpiresAt: 0,
+      specialLock: null,
+    };
+  }
+  return globalThis.__PCO_MATRIX_CACHE__;
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────────
+
+export async function getIgnoredSettings(): Promise<Record<string, boolean>> {
+  try {
+    const data = await fs.readFile(IGNORED_SLOTS_PATH, 'utf8');
+    return JSON.parse(data) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+export async function toggleIgnoredSetting(
+  planId: string,
+  position: string
+): Promise<Record<string, boolean>> {
+  const current = await getIgnoredSettings();
+  const key = `${planId}-${position}`;
+  if (current[key]) delete current[key];
+  else current[key] = true;
+  await fs.writeFile(IGNORED_SLOTS_PATH, JSON.stringify(current, null, 2));
+  return current;
+}
+
+// ─── Core Plan Builder ────────────────────────────────────────────────────────
+
+async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
+  const appId = process.env.PCO_APP_ID;
+  const secret = process.env.PCO_SECRET;
+  if (!appId || !secret) throw new Error('Missing PCO credentials');
+
+  const authHeader = `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}`;
+  const headers: Record<string, string> = { Authorization: authHeader };
+
+  // Fetch extra plans so we have room to filter expired ones
+  const fetchCount = count + 2;
+  const plansRes = await pcoFetch(
+    `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans?filter=future&per_page=${fetchCount}&include=plan_times`,
+    { headers }
+  );
+  if (!plansRes.ok) throw new Error(`PCO plans fetch failed: ${plansRes.status}`);
+
+  const plansData = (await plansRes.json()) as PCORawResponse<PCORawPlan, PCORawPlanTime>;
+  const includedTimes = plansData.included || [];
+
+  // Filter plans that haven't expired (treat 1pm on service day as expiry)
+  const now = Date.now();
+  const validPlans = plansData.data
+    .filter((plan) => {
+      const pDate = new Date(plan.attributes.sort_date);
+      const expiry = new Date(
+        pDate.getFullYear(), pDate.getMonth(), pDate.getDate(), 13, 0, 0
+      ).getTime();
+      return now < expiry;
+    })
+    .slice(0, count);
+
+  const allPersonIds = new Set<string>();
+  const personMap = new Map<string, string>();
+
+  // PHASE 1: Master roster fetch — collect all known people per team (sequential)
+  for (const teamId of Object.values(TARGET_TEAMS)) {
+    try {
+      const res = await pcoFetch(
+        `${PCO_BASE}/teams/${teamId}/people?per_page=100`,
+        { headers }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { data: PCORawPerson[] };
+        for (const person of json.data || []) {
+          if (!person?.id) continue;
+          const name =
+            person.attributes?.name ||
+            person.attributes?.full_name ||
+            `${person.attributes?.first_name || ''} ${person.attributes?.last_name || ''}`.trim() ||
+            'Unknown';
+          allPersonIds.add(person.id);
+          personMap.set(person.id, name);
+        }
+      }
+    } catch {
+      // Non-fatal — missing roster data for one team won't crash the whole fetch
+    }
+  }
+
+  // PHASE 2: Per-plan detail fetch (sequential to protect router socket limits)
+  type PlanCache = {
+    plan: PCORawPlan;
+    teamData: PCORawResponse<PCORawTeamMember>;
+    itemsData: PCORawResponse<PCORawItem, PCOIncludedItem>;
+  };
+  const planDataCache: PlanCache[] = [];
+
+  for (const plan of validPlans) {
+    const planId = plan.id;
+    const teamRes = await pcoFetch(
+      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/team_members?include=team,person&per_page=100`,
+      { headers }
+    );
+    const itemsRes = await pcoFetch(
+      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/items?per_page=100&include=item_assignments,item_assignments.assignable`,
+      { headers }
+    );
+
+    const teamData = (await teamRes.json()) as PCORawResponse<PCORawTeamMember>;
+    const itemsData = (await itemsRes.json()) as PCORawResponse<PCORawItem, PCOIncludedItem>;
+
+    for (const member of teamData.data) {
+      const pid = member.relationships?.person?.data?.id;
+      if (pid) {
+        allPersonIds.add(pid);
+        if (!personMap.has(pid) || personMap.get(pid) === 'Unknown') {
+          personMap.set(pid, member.attributes.name || 'Unknown');
+        }
+      }
+    }
+    planDataCache.push({ plan, teamData, itemsData });
+  }
+
+  // PHASE 3: Blockout fetch — chunked to avoid TCP bottlenecks
+  const allBlockouts: FormattedBlockout[] = [];
+  const uniqueIds = Array.from(allPersonIds);
+  const CHUNK_SIZE = 5;
+
+  for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+    const results = await Promise.all(
+      chunk.map(async (personId) => {
+        try {
+          const res = await pcoFetch(
+            `${PCO_BASE}/people/${personId}/blockouts?filter=future`,
+            { headers }
+          );
+          if (!res.ok) return [];
+          const json = (await res.json()) as { data: PCOBlockout[] };
+          return (json.data || []).map((b) => ({
+            id: b.id,
+            personId,
+            name: personMap.get(personId) || 'Unknown',
+            startsAt: b.attributes.starts_at,
+            endsAt: b.attributes.ends_at,
+            groupId: b.attributes.group_identifier,
+          }));
+        } catch {
+          return [];
+        }
+      })
+    );
+    results.forEach((r) => allBlockouts.push(...r));
+  }
+
+  // PHASE 4: Assemble dashboard plans
+  const dashboardPlans: DashboardPlan[] = [];
+
+  for (const { plan, teamData, itemsData } of planDataCache) {
+    const pDateStr = plan.attributes.sort_date.split('T')[0];
+    const planTime = new Date(`${pDateStr}T00:00:00Z`).getTime();
+
+    const serviceTimes = includedTimes
+      .filter(
+        (i) => i.type === 'PlanTime' && i.attributes.time_type === 'service'
+      )
+      .filter((i) =>
+        plan.relationships.plan_times.data.some((ptr) => ptr.id === i.id)
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.attributes.starts_at).getTime() -
+          new Date(b.attributes.starts_at).getTime()
+      );
+
+    const startTime =
+      serviceTimes.length > 0 ? serviceTimes[0].attributes.starts_at : null;
+
+    // Build assignable-people maps for song leader lookup
+    const itemsIncluded = itemsData.included || [];
+    const assignmentsMap = new Map<string, PCOIncludedItem>();
+    const assignablePeopleMap = new Map<string, string>();
+
+    for (const inc of itemsIncluded) {
+      if (inc.type === 'ItemAssignment') {
+        assignmentsMap.set(inc.id, inc);
+      } else if (inc.type === 'Person') {
+        const fullName =
+          inc.attributes?.name ||
+          `${inc.attributes?.first_name || ''} ${inc.attributes?.last_name || ''}`.trim() ||
+          'Unknown';
+        assignablePeopleMap.set(inc.id, fullName);
+      }
+    }
+
+    const planItems: PlanItem[] = itemsData.data
+      .map((item: PCORawItem) => {
+        let songLeader: string | undefined;
+
+        const assignmentRefs = item.relationships?.item_assignments?.data;
+        if (Array.isArray(assignmentRefs) && assignmentRefs.length > 0) {
+          const assignmentObj = assignmentsMap.get(assignmentRefs[0].id);
+          if (assignmentObj?.relationships?.assignable?.data) {
+            const assignableId = assignmentObj.relationships.assignable.data.id;
+            songLeader =
+              assignablePeopleMap.get(assignableId) ||
+              personMap.get(assignableId);
+          }
+        }
+        if (!songLeader && item.attributes.item_type === 'song') {
+          const angleMatch = /<([^>]+)>/.exec(item.attributes.description ?? '');
+          if (angleMatch) songLeader = angleMatch[1].trim();
+        }
+
+        return {
+          id: item.id,
+          title: item.attributes.title || 'Untitled',
+          type: item.attributes.item_type || 'item',
+          songLeader,
+        };
+      })
+      .filter((i) => i.type !== 'header');
+
+    const teams = {
+      vocalists: {
+        id: TARGET_TEAMS.vocalists, name: 'Vocalists',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+      rhythm: {
+        id: TARGET_TEAMS.rhythm, name: 'Rhythm',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+      tech: {
+        id: TARGET_TEAMS.tech, name: 'Tech',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+      orchestra: {
+        id: TARGET_TEAMS.orchestra, name: 'Orchestra',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+      safety: {
+        id: TARGET_TEAMS.safety, name: 'Safety',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+      additionalSeating: {
+        id: TARGET_TEAMS.additionalSeating, name: 'Additional Seating',
+        members: [] as TeamMember[], isEmpty: true,
+      },
+    };
+
+    const declined: TeamMember[] = [];
+    let hasUnconfirmed = false;
+    let safetyCounter = 1;
+
+    for (const member of teamData.data) {
+      const teamId = member.relationships?.team?.data?.id;
+      const status = member.attributes.status;
+      const memberObj: TeamMember = {
+        id: member.id,
+        name: member.attributes.name || 'Unknown',
+        position: member.attributes.team_position_name || 'Unassigned',
+        status,
+        notificationsSent: member.attributes.prepare_notification !== false,
+      };
+
+      if (status === 'D') {
+        declined.push(memberObj);
+      } else {
+        if (status === 'U') hasUnconfirmed = true;
+        if (teamId === TARGET_TEAMS.vocalists)
+          teams.vocalists.members.push(memberObj);
+        else if (teamId === TARGET_TEAMS.rhythm)
+          teams.rhythm.members.push(memberObj);
+        else if (teamId === TARGET_TEAMS.tech)
+          teams.tech.members.push(memberObj);
+        else if (teamId === TARGET_TEAMS.orchestra)
+          teams.orchestra.members.push(memberObj);
+        else if (teamId === TARGET_TEAMS.safety) {
+          memberObj.position = `S${safetyCounter++}`;
+          teams.safety.members.push(memberObj);
+        } else if (teamId === TARGET_TEAMS.additionalSeating) {
+          teams.additionalSeating.members.push(memberObj);
+        }
+      }
+    }
+
+    for (const k of Object.keys(teams) as Array<keyof typeof teams>) {
+      teams[k].isEmpty = teams[k].members.length === 0;
+    }
+
+    // Collect blockout names for this plan's date
+    const uniqueBlockoutNames = new Set<string>();
+    const seenGroups = new Set<string>();
+
+    for (const block of allBlockouts) {
+      const bStart = new Date(`${block.startsAt.split('T')[0]}T00:00:00Z`).getTime();
+      const bEnd = new Date(`${block.endsAt.split('T')[0]}T00:00:00Z`).getTime();
+      if (planTime >= bStart && planTime <= bEnd) {
+        if (block.groupId && seenGroups.has(block.groupId)) continue;
+        uniqueBlockoutNames.add(block.name);
+        if (block.groupId) seenGroups.add(block.groupId);
+      }
+    }
+
+    dashboardPlans.push({
+      id: plan.id,
+      date: plan.attributes.dates || 'TBD',
+      startTime,
+      title: plan.attributes.title || 'Regular Service',
+      series: plan.attributes.series_title || '',
+      isComplete: !hasUnconfirmed,
+      items: planItems,
+      declined,
+      blockouts: Array.from(uniqueBlockoutNames).sort(),
+      teams,
+    });
+  }
+
+  return dashboardPlans;
+}
+
+// ─── Public Server Actions ────────────────────────────────────────────────────
+
+export async function fetchMatrixPlans(count: number): Promise<DashboardPlan[]> {
+  const cache = getMatrixCache();
+  const now = Date.now();
+
+  const cached = cache.data.get(count);
+  const expiresAt = cache.expiresAt.get(count) ?? 0;
+  if (cached && now < expiresAt) return cached;
+
+  const existing = cache.lock.get(count);
+  if (existing) return existing;
+
+  const promise = buildMatrixPlans(count)
+    .then((data) => {
+      cache.data.set(count, data);
+      cache.expiresAt.set(count, Date.now() + CACHE_TTL_MS);
+      cache.lock.delete(count);
+      return data;
+    })
+    .catch((err: unknown) => {
+      cache.lock.delete(count);
+      throw err;
+    });
+
+  cache.lock.set(count, promise);
+  return promise;
+}
+
+export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
+  const cache = getMatrixCache();
+  const now = Date.now();
+
+  if (cache.specialData && now < cache.specialExpiresAt) return cache.specialData;
+  if (cache.specialLock) return cache.specialLock;
+
+  const appId = process.env.PCO_APP_ID;
+  const secret = process.env.PCO_SECRET;
+  const headers = {
+    Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}`,
+  };
+
+  cache.specialLock = Promise.all(
+    SPECIAL_SERVICE_IDS.map(async (id) => {
+      try {
+        const planRes = await pcoFetch(
+          `${PCO_BASE}/service_types/${id}/plans?filter=future&per_page=1`,
+          { headers }
+        );
+        const planData = await planRes.json();
+        if (!planData.data?.length) {
+          return { id, exists: false, date: 'NO PLAN', items: [] };
+        }
+
+        const plan = planData.data[0];
+        const itemsRes = await pcoFetch(
+          `${PCO_BASE}/service_types/${id}/plans/${plan.id}/items?per_page=100`,
+          { headers }
+        );
+        const itemsData = await itemsRes.json();
+
+        return {
+          id,
+          date: new Date(plan.attributes.sort_date).toLocaleDateString('en-US', {
+            month: 'numeric',
+            day: 'numeric',
+          }),
+          items: (itemsData.data || []).map((i: PCORawItem) => ({
+            title: i.attributes?.title || 'Untitled',
+            type: i.attributes?.item_type || 'item',
+          })),
+          exists: true,
+        };
+      } catch {
+        return { id, exists: false, date: 'ERROR', items: [] };
+      }
+    })
+  ).then((data) => {
+    cache.specialData = data;
+    cache.specialExpiresAt = Date.now() + CACHE_TTL_MS;
+    cache.specialLock = null;
+    return data;
+  }).catch((err: unknown) => {
+    cache.specialLock = null;
+    throw err;
+  });
+
+  return cache.specialLock;
+}

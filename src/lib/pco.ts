@@ -31,7 +31,13 @@ interface PcoTeamResource {
   attributes: { name: string };
 }
 
-type PcoIncluded = PcoTeamResource | { id: string; type: string; attributes: Record<string, string> };
+interface PcoPersonResource {
+  id: string;
+  type: 'Person';
+  attributes: { nickname: string | null; first_name: string | null; last_name: string | null };
+}
+
+type PcoIncluded = PcoTeamResource | PcoPersonResource | { id: string; type: string; attributes: Record<string, unknown> };
 
 interface PcoTeamMembersResponse {
   data: PcoTeamMemberResource[];
@@ -62,10 +68,17 @@ interface PcoPlansResponse {
 export interface DataPoolMember {
   id: string;
   name: string;
+  nickname?: string;
   team: 'Vocalists' | 'Band';
   position: string;
   micAssignment: string | null;
   status: string;
+}
+
+export interface SongAssignment {
+  song: string;
+  leader: string;
+  role: string;
 }
 
 export interface DataPool {
@@ -75,6 +88,7 @@ export interface DataPool {
   lastSynced: string;
   vocalists: DataPoolMember[];
   band: DataPoolMember[];
+  songAssignments: SongAssignment[];
 }
 
 // ─── Global In-Memory Cache ───────────────────────────────────────────────────
@@ -132,7 +146,7 @@ async function getCredentials(): Promise<string> {
 // ─── PCO Fetch with Exponential Backoff ───────────────────────────────────────
 // Handles: 429 rate limit (20 req/min), ENOTFOUND, UND_ERR_CONNECT_TIMEOUT
 
-async function pcoFetch<T>(endpoint: string, attempt = 0): Promise<T> {
+export async function pcoFetch<T>(endpoint: string, attempt = 0): Promise<T> {
   const credentials = await getCredentials();
   const url = endpoint.startsWith('http') ? endpoint : `${PCO_BASE}${endpoint}`;
 
@@ -219,12 +233,13 @@ async function buildDataPool(): Promise<DataPool> {
   const planTitle = plan.attributes.title ?? plan.attributes.series_title ?? 'Untitled';
   const planDate = plan.attributes.sort_date ?? plan.attributes.dates ?? '';
 
-  // Step 2: Paginate through all non-declined team members, include team relationship
+  // Step 2: Paginate through all non-declined team members, include team + person for nicknames
   const allMembers: PcoTeamMemberResource[] = [];
   const teamNames = new Map<string, string>();
+  const personNicknames = new Map<string, string>();
 
   let nextEndpoint: string | null =
-    `/plans/${planId}/team_members?include=team&filter=not_declined&per_page=100`;
+    `/plans/${planId}/team_members?include=team,person&filter=not_declined&per_page=100`;
 
   while (nextEndpoint) {
     const resp: PcoTeamMembersResponse = await pcoFetch<PcoTeamMembersResponse>(nextEndpoint);
@@ -232,6 +247,9 @@ async function buildDataPool(): Promise<DataPool> {
     for (const item of resp.included) {
       if (item.type === 'Team') {
         teamNames.set(item.id, (item as PcoTeamResource).attributes.name);
+      } else if (item.type === 'Person') {
+        const p = item as PcoPersonResource;
+        if (p.attributes.nickname) personNicknames.set(p.id, p.attributes.nickname);
       }
     }
 
@@ -263,9 +281,11 @@ async function buildDataPool(): Promise<DataPool> {
       member.attributes.team_position_name
     );
 
+    const personId = member.relationships.person.data?.id;
     const mapped: DataPoolMember = {
       id: member.id,
       name: member.attributes.name,
+      nickname: personId ? (personNicknames.get(personId) ?? undefined) : undefined,
       team,
       position: member.attributes.team_position_name ?? '',
       micAssignment,
@@ -285,6 +305,40 @@ async function buildDataPool(): Promise<DataPool> {
   vocalists.sort(byPosition);
   band.sort(byPosition);
 
+  // Step 4: Fetch plan items and extract <Name - Role> song leader tags (non-fatal)
+  const songAssignments: SongAssignment[] = [];
+  try {
+    let itemsEndpoint: string | null =
+      `/service_types/${serviceTypeId}/plans/${planId}/items?order=sequence&per_page=100`;
+
+    while (itemsEndpoint) {
+      const resp: PcoPlanItemsResponse = await pcoFetch<PcoPlanItemsResponse>(itemsEndpoint);
+      for (const item of resp.data) {
+        if (item.attributes.item_type !== 'song') continue;
+        const desc = item.attributes.description ?? '';
+        const match = /<([^>]+)>/.exec(desc);
+        if (!match) continue;
+        const content = match[1].trim();
+        const dashIdx = content.indexOf(' - ');
+        if (dashIdx === -1) continue;
+        const leader = content.slice(0, dashIdx).trim();
+        const role = content.slice(dashIdx + 3).trim();
+        if (leader && role) {
+          songAssignments.push({
+            song: item.attributes.title ?? 'Untitled',
+            leader,
+            role,
+          });
+        }
+      }
+      itemsEndpoint = resp.links?.next
+        ? resp.links.next.replace(PCO_BASE, '')
+        : null;
+    }
+  } catch {
+    // Non-fatal — song assignments will be empty if items fetch fails
+  }
+
   return {
     planId,
     planTitle,
@@ -292,6 +346,7 @@ async function buildDataPool(): Promise<DataPool> {
     lastSynced: new Date().toISOString(),
     vocalists,
     band,
+    songAssignments,
   };
 }
 
@@ -353,6 +408,7 @@ export async function writeDataPool(data: DataPool): Promise<void> {
  * Fetch from PCO and immediately write the result to data-pool.json.
  */
 export async function syncPCOToDataPool(): Promise<DataPool> {
+  clearPcoCache();
   const data = await fetchPCOPlan();
   await writeDataPool(data);
   return data;
@@ -369,6 +425,8 @@ export interface PcoPlanItem {
 interface PcoPlanItemAttributes {
   title: string | null;
   sequence: number | null;
+  item_type: string | null;
+  description: string | null;
 }
 
 interface PcoPlanItemResource {

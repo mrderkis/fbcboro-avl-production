@@ -7,7 +7,7 @@
       "label": "Default Layout",
       "puckPositions": {
         "RF1 - FRONTLINE": {
-          "x": 1060,
+          "x": 1040,
           "y": 540
         },
         "RF2 - FRONTLINE": {
@@ -69,6 +69,14 @@
         "Piano": {
           "x": 600,
           "y": 100
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 40,
+          "y": 24
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 176,
+          "y": 24
         }
       }
     }

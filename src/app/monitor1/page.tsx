@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { readdir, stat } from 'fs/promises';
 import { readFile } from 'fs/promises';
 import path from 'path';
@@ -12,8 +14,8 @@ const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
 // Scans /public/images/ to build hwName → URL map.
 // Each sub-folder is named after the receiver/hardware name;
 // the first image file inside becomes the photo URL.
-async function buildPhotoMap(): Promise<Record<string, string>> {
-  const map: Record<string, string> = {};
+async function buildPhotoMap(): Promise<Record<string, string[]>> {
+  const map: Record<string, string[]> = {};
   try {
     const entries = await readdir(IMAGES_DIR, { withFileTypes: true });
     for (const entry of entries) {
@@ -22,15 +24,14 @@ async function buildPhotoMap(): Promise<Record<string, string>> {
       const s = await stat(folderPath);
       if (!s.isDirectory()) continue;
       const files = await readdir(folderPath);
-      const img = files.find(f => /\.(png|jpe?g|webp)$/i.test(f));
-      if (img) {
+      const imgs = files.filter(f => /\.(png|jpe?g|webp)$/i.test(f));
+      if (imgs.length > 0) {
         const folder    = encodeURIComponent(entry.name);
-        const file      = encodeURIComponent(img);
-        const url       = `/images/${folder}/${file}`;
+        const urls      = imgs.map(f => `/images/${folder}/${encodeURIComponent(f)}`);
         const canonical = entry.name.toLowerCase().replace(/_/g, ' ');
-        map[entry.name]               = url; // "Olivia_R"
-        map[entry.name.toLowerCase()] = url; // "olivia_r"
-        map[canonical]                = url; // "olivia r"
+        map[entry.name]               = urls;
+        map[entry.name.toLowerCase()] = urls;
+        map[canonical]                = urls;
       }
     }
   } catch { /* images dir missing — return empty map */ }
@@ -51,9 +52,9 @@ export default async function Monitor1Page() {
     pool = JSON.parse(raw) as PoolShape;
   } catch { /* missing or malformed pool */ }
 
-  const rfAssignments = new Map<string, { name: string; position: string }>();
+  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string }>();
   for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
-    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position });
+    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname });
   }
 
   const hwNames = pool.hardwareNames ?? {};
@@ -70,6 +71,7 @@ export default async function Monitor1Page() {
     return {
       rfKey,
       name:          assignment?.name     ?? '',
+      nickname:      assignment?.nickname,
       position:      assignment?.position ?? '',
       hardwareName:  hwNames[rfKey]       ?? '',
       battery:       null,
@@ -91,6 +93,7 @@ export default async function Monitor1Page() {
       ipChannelToRf={ipChannelToRf}
       bgImage="/background/LEFT SCREEN.png"
       photoMap={photoMap}
+      songAssignments={pool.songAssignments ?? []}
     />
   );
 }

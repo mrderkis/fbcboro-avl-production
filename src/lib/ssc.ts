@@ -467,7 +467,7 @@ class ReceiverManager {
       const raw = await readFile(DATA_POOL_PATH, 'utf-8');
       return JSON.parse(raw) as PoolExtended;
     } catch {
-      return { planId: '', planTitle: '', planDate: '', lastSynced: '', vocalists: [], band: [] };
+      return { planId: '', planTitle: '', planDate: '', lastSynced: '', vocalists: [], band: [], songAssignments: [] };
     }
   }
 

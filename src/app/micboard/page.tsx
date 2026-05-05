@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { readFile, readdir, stat } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
@@ -48,10 +50,10 @@ export default async function MicboardPage() {
     // Handle missing or malformed pool file
   }
 
-  const rfAssignments = new Map<string, { name: string; position: string }>();
+  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string }>();
   for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
     if (m.micAssignment) {
-      rfAssignments.set(m.micAssignment, { name: m.name, position: m.position });
+      rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname });
     }
   }
 
@@ -72,6 +74,7 @@ export default async function MicboardPage() {
     return {
       rfKey,
       name:          assignment?.name     ?? '',
+      nickname:      assignment?.nickname,
       position:      assignment?.position ?? '',
       hardwareName:  hwNames[rfKey]       ?? '',
       battery:       null,
@@ -96,6 +99,7 @@ export default async function MicboardPage() {
       monitor1RfKeys={settings.monitor1RfKeys}
       monitor2RfKeys={settings.monitor2RfKeys}
       photoMap={photoMap}
+      songAssignments={pool.songAssignments ?? []}
     />
   );
 }

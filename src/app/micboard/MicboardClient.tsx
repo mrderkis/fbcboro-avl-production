@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   memo,
 } from 'react';
+import type { SongAssignment } from '@/lib/pco';
 import { useRouter } from 'next/navigation';
 import { syncAction } from '@/app/actions/pco';
 import { renameTransmitter, toggleMute } from '@/app/actions/hardware';
@@ -61,6 +62,7 @@ function lookupPhoto(hwName: string, photoMap: Record<string, string>, pcoName?:
 export interface CardState {
   rfKey: string;
   name: string;             // PCO-assigned name
+  nickname?: string;        // PCO nickname / goes-by name
   position: string;
   hardwareName: string;     // Transmitter programmed name (primary display)
   battery: number | null;
@@ -120,6 +122,30 @@ interface Props {
   monitor1RfKeys: string[];
   monitor2RfKeys: string[];
   photoMap: Record<string, string>;
+  songAssignments: SongAssignment[];
+}
+
+function getNameForms(name: string): string[] {
+  if (!name) return [];
+  const clean = name.replace(/\.$/, '').replace(/_/g, ' ').trim().toLowerCase();
+  const parts = clean.split(/\s+/);
+  const forms: string[] = [clean];
+  if (parts.length >= 2 && parts[1]) forms.push(`${parts[0]} ${parts[1][0]}`);
+  if (parts[0]) forms.push(parts[0]);
+  return [...new Set(forms)];
+}
+
+function leaderMatchesCard(leader: string, cardName: string, hwName: string, nickname?: string): boolean {
+  const l = leader.trim().toLowerCase();
+  if (l.length <= 1) return false;
+  // Primary: direct match against receiver hardware name
+  if (hwName && hwName.trim().toLowerCase() === l) return true;
+  // Secondary: name forms (PCO name, nickname) for cases without a programmed hw name
+  const cardForms = new Set([
+    ...getNameForms(cardName),
+    ...(nickname ? getNameForms(nickname) : []),
+  ]);
+  return getNameForms(leader).some(f => f.length > 1 && cardForms.has(f));
 }
 
 // ─── Shared control hook ───────────────────────────────────────────────────────
@@ -184,9 +210,10 @@ function RsqiMeter({ signal }: { signal: number | null }) {
 // Singer photo fills the body section; black header/footer remain opaque.
 
 export const MonitorCard = memo(function MonitorCard({
-  card, xIndex, rxMute, txMute, muteConfig, photoMap,
-}: { card: CardState; xIndex: number; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string> }) {
+  card, xIndex, rxMute, txMute, muteConfig, photoMap, songAssignments,
+}: { card: CardState; xIndex: number; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string>; songAssignments: SongAssignment[] }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
+  const matchedSongs = songAssignments.filter(sa => leaderMatchesCard(sa.leader, card.name, card.hardwareName, card.nickname));
 
   const offline    = !card.txConnected;
   const muted      = card.mute === true;
@@ -334,6 +361,17 @@ export const MonitorCard = memo(function MonitorCard({
               {card.position || 'N/A'}
             </span>
           </div>
+          {matchedSongs.length > 0 && (
+            <div className="mt-2 pt-2 border-t border-zinc-800 flex flex-col gap-1">
+              {matchedSongs.map((sa, i) => (
+                <div key={i} className="flex items-start gap-1">
+                  <span className="text-cyan-400 text-[10px] font-bold shrink-0">♪</span>
+                  <span className="text-zinc-200 text-[10px] font-bold flex-1 truncate">{sa.song}</span>
+                  <span className="text-zinc-500 text-[9px] font-bold shrink-0 ml-1">{sa.role}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -370,9 +408,10 @@ export const MonitorCard = memo(function MonitorCard({
 // ─── Grid Variant Card ────────────────────────────────────────────────────────
 
 const GridCard = memo(function GridCard({
-  card, rxMute, txMute, muteConfig, photoMap,
-}: { card: CardState; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string> }) {
+  card, rxMute, txMute, muteConfig, photoMap, songAssignments,
+}: { card: CardState; rxMute: boolean | null; txMute: boolean | null; muteConfig: MuteConfig; photoMap: Record<string, string>; songAssignments: SongAssignment[] }) {
   const { muteTransition, renameStatus, hasControl, handleMute, handleRename } = useCardControls(card);
+  const matchedSongs = songAssignments.filter(sa => leaderMatchesCard(sa.leader, card.name, card.hardwareName, card.nickname));
 
   const offline      = !card.txConnected;
   const muted        = card.mute === true;
@@ -489,6 +528,17 @@ const GridCard = memo(function GridCard({
 
       {/* ── Footer ── */}
       <div className="mt-auto px-3 pb-3 pt-2 border-t border-zinc-900 shrink-0">
+        {matchedSongs.length > 0 && (
+          <div className="flex flex-col gap-0.5 mb-1.5">
+            {matchedSongs.map((sa, i) => (
+              <div key={i} className="flex items-center gap-1 text-[9px] font-bold">
+                <span className="text-teal-400/70 shrink-0">♪</span>
+                <span className="text-zinc-300 truncate">{sa.song}</span>
+                <span className="text-zinc-500 shrink-0">· {sa.role}</span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="flex justify-between text-[10px] text-zinc-500">
           <span>{card.rfKey}</span>
           <span className="truncate max-w-[60%] text-right">{card.position || 'N/A'}</span>
@@ -527,7 +577,7 @@ const GridCard = memo(function GridCard({
 
 // ─── Monitor Canvas (TV variant) ──────────────────────────────────────────────
 
-function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, rxMuteByRf, txMuteByRf, muteConfigByRf, photoMap }: {
+function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, rxMuteByRf, txMuteByRf, muteConfigByRf, photoMap, songAssignments }: {
   rfKeys: string[];
   allCards: CardState[];
   bgImage: string;
@@ -536,6 +586,7 @@ function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, rxMuteByRf, tx
   txMuteByRf: Record<string, boolean | null>;
   muteConfigByRf: Record<string, MuteConfig>;
   photoMap: Record<string, string>;
+  songAssignments: SongAssignment[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -567,7 +618,7 @@ function MonitorCanvas({ rfKeys, allCards, bgImage, monitorTitle, rxMuteByRf, tx
         backgroundColor: '#050505',
       }}>
         {monitorCards.map((card, index) => (
-          <MonitorCard key={card.rfKey} card={card} xIndex={index} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} />
+          <MonitorCard key={card.rfKey} card={card} xIndex={index} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} songAssignments={songAssignments} />
         ))}
       </div>
     </div>
@@ -585,6 +636,7 @@ export function MicboardClient({
   monitor1RfKeys,
   monitor2RfKeys,
   photoMap,
+  songAssignments,
 }: Props) {
   const router = useRouter();
   const [cards, setCards] = useState<CardState[]>(initialCards);
@@ -694,7 +746,7 @@ export function MicboardClient({
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-4 gap-4">
-              {cards.map(card => <GridCard key={card.rfKey} card={card} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} />)}
+              {cards.map(card => <GridCard key={card.rfKey} card={card} rxMute={rxMuteByRf[card.rfKey] ?? null} txMute={txMuteByRf[card.rfKey] ?? null} muteConfig={muteConfigByRf[card.rfKey] ?? null} photoMap={photoMap} songAssignments={songAssignments} />)}
             </div>
           )
         )}
@@ -709,8 +761,8 @@ export function MicboardClient({
               rxMuteByRf={rxMuteByRf}
               txMuteByRf={txMuteByRf}
               muteConfigByRf={muteConfigByRf}
-
               photoMap={photoMap}
+              songAssignments={songAssignments}
             />
             <MonitorCanvas
               monitorTitle="Right Display — Monitor 2"
@@ -720,8 +772,8 @@ export function MicboardClient({
               rxMuteByRf={rxMuteByRf}
               txMuteByRf={txMuteByRf}
               muteConfigByRf={muteConfigByRf}
-
               photoMap={photoMap}
+              songAssignments={songAssignments}
             />
           </>
         )}

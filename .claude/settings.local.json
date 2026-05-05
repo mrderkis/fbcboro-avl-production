@@ -10,7 +10,14 @@
       "Bash(python3 -c \"import sys,json; cfg=json.load\\(sys.stdin\\); [print\\(r\\) for r in cfg.get\\('rules',{}\\)]\")",
       "Bash(brew install *)",
       "Bash(pdftotext /Users/tricktrack/Desktop/fbcboro-avl-production/EW-DX_Sound_Control_Protocol_03_2023_EN.pdf -)",
-      "Bash(python3 -c \" import subprocess result = subprocess.run\\(['pdftotext', 'EW-DX_Sound_Control_Protocol_03_2023_EN.pdf', '-'], capture_output=True, text=True\\) print\\(result.stdout[:8000]\\) \")"
+      "Bash(python3 -c \" import subprocess result = subprocess.run\\(['pdftotext', 'EW-DX_Sound_Control_Protocol_03_2023_EN.pdf', '-'], capture_output=True, text=True\\) print\\(result.stdout[:8000]\\) \")",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(cp /Users/tricktrack/Desktop/container/pco-matrix/public/DARK_MODE_LOGO.png /Users/tricktrack/Desktop/fbcboro-avl-production/public/DARK_MODE_LOGO.png)",
+      "Bash(cp /Users/tricktrack/Desktop/container/pco-matrix/public/LIGHT_MODE_LOGO.png /Users/tricktrack/Desktop/fbcboro-avl-production/public/LIGHT_MODE_LOGO.png)",
+      "Bash(mkdir -p /Users/tricktrack/Desktop/fbcboro-avl-production/src/app/matrix/Fonts)",
+      "Bash(cp /Users/tricktrack/Desktop/container/pco-matrix/app/Fonts/larkenvariablegx.ttf /Users/tricktrack/Desktop/fbcboro-avl-production/src/app/matrix/Fonts/)",
+      "Bash(cp /Users/tricktrack/Desktop/container/pco-matrix/app/Fonts/larkenvariableitalicgx.ttf /Users/tricktrack/Desktop/fbcboro-avl-production/src/app/matrix/Fonts/)",
+      "WebFetch(domain:github.com)"
     ]
   }
 }

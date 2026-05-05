@@ -1,38 +1,46 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const NAV_LINKS = [
-  { href: '/micboard',   label: 'MICBOARD'   },
-  { href: '/stage-plot', label: 'STAGE PLOT' },
-  { href: '/mic-check',  label: 'MIC CHECK'  },
-  { href: '/admin',      label: 'ADMIN'      },
+  { href: '/micboard',           label: 'MICBOARD'   },
+  { href: '/stage-plot',         label: 'STAGE PLOT' },
+  { href: '/mic-check',          label: 'MIC CHECK'  },
+  { href: '/matrix',             label: 'MATRIX'     },
+  { href: '/matrix/worship',     label: 'WORSHIP'    },
+  { href: '/matrix/production',  label: 'PRODUCTION' },
+  { href: '/matrix/broadcast',   label: 'BROADCAST'  },
+  { href: '/matrix/admin',       label: 'DISPLAYS'   },
+  { href: '/admin',              label: 'ADMIN'      },
 ];
 
 const STORAGE_KEY = 'production-mode';
 
+// Module-level listener set so toggle() can notify the same tab immediately
+const listeners = new Set<() => void>();
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+
+function getSnapshot() {
+  return localStorage.getItem(STORAGE_KEY) === 'true';
+}
+
 export function NavBar() {
   const pathname = usePathname();
-  const [productionMode, setProductionMode] = useState(false);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    setProductionMode(localStorage.getItem(STORAGE_KEY) === 'true');
-  }, []);
+  // null server snapshot = suppress render until client hydrates (no SSR mismatch)
+  const productionMode = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   const toggle = () => {
-    setProductionMode(prev => {
-      const next = !prev;
-      localStorage.setItem(STORAGE_KEY, String(next));
-      return next;
-    });
+    localStorage.setItem(STORAGE_KEY, String(!productionMode));
+    listeners.forEach(cb => cb());
   };
 
-  // Avoid flash of wrong state before localStorage is read
-  if (!mounted) return null;
+  if (productionMode === null) return null;
   // Monitor TV routes and mic-check overlay are chrome-free
   if (pathname.startsWith('/monitor') || pathname.startsWith('/mic-check')) return null;
 
