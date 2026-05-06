@@ -95,6 +95,24 @@ export async function updateAssets(assets: StageAsset[]): Promise<void> {
   await writeStagePositions(data);
 }
 
+// ─── Vocal templates ───────────────────────────────────────────────────────────
+
+/**
+ * Persist a vocal layout template (flat slot list, indexed by RF order).
+ * Replaces any existing template under the same id.
+ */
+export async function saveVocalTemplate(
+  templateId: string,
+  slots: PuckPosition[],
+): Promise<void> {
+  const data = await readStagePositions();
+  data.vocalTemplates = {
+    ...(data.vocalTemplates ?? {}),
+    [templateId]: slots,
+  };
+  await writeStagePositions(data);
+}
+
 // ─── Migration ─────────────────────────────────────────────────────────────────
 
 /**

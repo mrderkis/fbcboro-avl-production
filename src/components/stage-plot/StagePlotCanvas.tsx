@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
 } from 'react';
 import type { StagePositions, PuckPosition } from '@/lib/stage-positions';
-import { saveScene, migrateDefaultScene } from '@/app/actions/stage';
+import { saveScene, migrateDefaultScene, saveVocalTemplate } from '@/app/actions/stage';
 
 // ─── SSC socket payload ───────────────────────────────────────────────────────
 
@@ -48,6 +48,72 @@ const STAGING_GAP  = BOX    + 16; // horizontal spacing between cards
 const STAGING_VGAP = PUCK_H + 14; // vertical spacing between card rows
 
 const LEGACY_POSITIONS_KEY = 'stage-plot-positions-v2';
+
+// ─── Vocalist layout templates ─────────────────────────────────────────────────
+// Each "X Front" template has three rows: FRONTLINE → BGV_MIDDLE → BGV_BACK.
+// Vocalists are sorted by RF number and filled row-by-row, overflowing onto
+// the next row. The trailing _N suffix lets each frontline size have its own
+// middle/back layout (since balance shifts when fewer pucks are up front).
+// Coordinates are top-left of each puck in stage space (1920×1080), grid-snapped.
+
+// 5 Front
+const FRONTLINE_5  = [{ x: 460, y: 540 }, { x: 680, y: 540 }, { x: 900, y: 540 }, { x: 1120, y: 540 }, { x: 1340, y: 540 }];
+const BGV_MIDDLE_5 = [{ x: 400, y: 360 }, { x: 700, y: 360 }, { x: 1000, y: 360 }, { x: 1300, y: 360 }];
+const BGV_BACK_5   = [{ x: 400, y: 180 }, { x: 700, y: 180 }, { x: 1000, y: 180 }, { x: 1300, y: 180 }];
+
+// 4 Front
+const FRONTLINE_4  = [{ x: 1380, y: 540 }, { x: 1080, y: 540 }, { x: 1020, y: 540 }, { x: 1240, y: 540 }];
+const BGV_MIDDLE_4 = [{ x: 400, y: 360 }, { x: 700, y: 360 }, { x: 1000, y: 360 }, { x: 1300, y: 360 }];
+const BGV_BACK_4   = [{ x: 400, y: 180 }, { x: 700, y: 180 }, { x: 1000, y: 180 }, { x: 1300, y: 180 }];
+
+// 3 Front
+const FRONTLINE_3  = [{ x: 680, y: 540 }, { x: 900, y: 540 }, { x: 1120, y: 540 }];
+const BGV_MIDDLE_3 = [{ x: 400, y: 360 }, { x: 700, y: 360 }, { x: 1000, y: 360 }, { x: 1300, y: 360 }];
+const BGV_BACK_3   = [{ x: 400, y: 180 }, { x: 700, y: 180 }, { x: 1000, y: 180 }, { x: 1300, y: 180 }];
+
+// Split L/R — vocalists stack down each side, alternating L→R by RF order.
+const SPLIT_LEFT  = [{ x: 200, y: 220 }, { x: 200, y: 360 }, { x: 200, y: 500 }, { x: 200, y: 640 }, { x: 200, y: 780 }, { x: 200, y: 920 }];
+const SPLIT_RIGHT = [{ x: 1620, y: 220 }, { x: 1620, y: 360 }, { x: 1620, y: 500 }, { x: 1620, y: 640 }, { x: 1620, y: 780 }, { x: 1620, y: 920 }];
+
+interface VocalTemplate {
+  id:        string;
+  label:     string;
+  saveLabel: string;
+}
+
+function rfNumber(m: StageMember): number {
+  const n = parseInt((m.micAssignment ?? '').replace(/[^\d]/g, ''), 10);
+  return Number.isFinite(n) ? n : 999;
+}
+
+/**
+ * Built-in fallback slot list per template id, used until the user saves their
+ * own. Returns a flat array — vocalists sorted by RF order get placed at slot[i].
+ */
+function getDefaultSlots(templateId: string): Pos[] {
+  switch (templateId) {
+    case '5front': return [...FRONTLINE_5, ...BGV_MIDDLE_5, ...BGV_BACK_5];
+    case '4front': return [...FRONTLINE_4, ...BGV_MIDDLE_4, ...BGV_BACK_4];
+    case '3front': return [...FRONTLINE_3, ...BGV_MIDDLE_3, ...BGV_BACK_3];
+    case 'split': {
+      const out: Pos[] = [];
+      const max = Math.max(SPLIT_LEFT.length, SPLIT_RIGHT.length);
+      for (let i = 0; i < max; i++) {
+        if (SPLIT_LEFT[i])  out.push(SPLIT_LEFT[i]!);
+        if (SPLIT_RIGHT[i]) out.push(SPLIT_RIGHT[i]!);
+      }
+      return out;
+    }
+    default: return [];
+  }
+}
+
+const VOCAL_TEMPLATES: VocalTemplate[] = [
+  { id: '5front', label: '5 Front',   saveLabel: 'Save 5'     },
+  { id: '4front', label: '4 Front',   saveLabel: 'Save 4'     },
+  { id: '3front', label: '3 Front',   saveLabel: 'Save 3'     },
+  { id: 'split',  label: 'Split L/R', saveLabel: 'Save Split' },
+];
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -191,6 +257,10 @@ export function StagePlotCanvas({
   const [hoveredKey,      setHoveredKey]      = useState<string | null>(null);
   const [activeSceneId,   setActiveSceneId]   = useState(initialStagePositions.activeSceneId);
   const [sceneTransition, setSceneTransition] = useState(false);
+  const [vocalTemplates,  setVocalTemplates]  = useState<Record<string, Pos[]>>(
+    initialStagePositions.vocalTemplates ?? {}
+  );
+  const [savedFlash,      setSavedFlash]      = useState<string | null>(null);
 
   const activeSceneIdRef = useRef(activeSceneId);
   const membersRef       = useRef(members);
@@ -246,6 +316,13 @@ export function StagePlotCanvas({
       // Live drag updates from other clients (server uses broadcast so we never get our own)
       socket.on('stage:puck-move', (data: { posKey: string; x: number; y: number }) => {
         setPositions(prev => ({ ...prev, [data.posKey]: { x: data.x, y: data.y } }));
+      });
+
+      // Bulk position updates from template applies on another client — animate.
+      socket.on('stage:bulk-move', (data: { positions: Record<string, Pos> }) => {
+        setSceneTransition(true);
+        setPositions(prev => ({ ...prev, ...data.positions }));
+        setTimeout(() => setSceneTransition(false), 500);
       });
 
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
@@ -381,6 +458,45 @@ export function StagePlotCanvas({
     saveScene(activeSceneIdRef.current, positionsRef.current).catch(() => {});
   }, []);
 
+  // ── Templates ────────────────────────────────────────────────────────────────
+  const applyTemplate = useCallback((templateId: string) => {
+    const slots = vocalTemplates[templateId] ?? getDefaultSlots(templateId);
+    if (slots.length === 0) return;
+
+    const vocalists = membersRef.current
+      .filter(m => m.team === 'Vocalists')
+      .sort((a, b) => rfNumber(a) - rfNumber(b));
+
+    const newPositions: Record<string, Pos> = {};
+    vocalists.forEach((v, i) => {
+      const slot = slots[i] ?? slots[slots.length - 1];
+      if (slot) newPositions[v.position] = slot;
+    });
+
+    const merged = { ...positionsRef.current, ...newPositions };
+    setSceneTransition(true);
+    setPositions(merged);
+    socketRef.current?.emit('stage:bulk-move', { positions: newPositions });
+    saveScene(activeSceneIdRef.current, merged).catch(() => {});
+    setTimeout(() => setSceneTransition(false), 500);
+  }, [vocalTemplates]);
+
+  const handleSaveTemplate = useCallback((templateId: string) => {
+    const vocalists = membersRef.current
+      .filter(m => m.team === 'Vocalists')
+      .sort((a, b) => rfNumber(a) - rfNumber(b));
+
+    const slots: Pos[] = vocalists.map(v =>
+      positionsRef.current[v.position] ?? { x: STAGING_X, y: STAGING_Y }
+    );
+
+    setVocalTemplates(prev => ({ ...prev, [templateId]: slots }));
+    saveVocalTemplate(templateId, slots).catch(() => {});
+
+    setSavedFlash(templateId);
+    setTimeout(() => setSavedFlash(prev => (prev === templateId ? null : prev)), 1200);
+  }, []);
+
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div
@@ -420,6 +536,20 @@ export function StagePlotCanvas({
             {planDate  && <p className="text-zinc-400 text-sm mt-0.5">{formatDate(planDate)}</p>}
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
+            {selected && positions[selected] && (
+              <span
+                className="text-xs px-2.5 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-zinc-300 font-mono whitespace-nowrap select-text"
+                title="Click to copy"
+                onClick={() => {
+                  const p = positions[selected];
+                  if (p) navigator.clipboard?.writeText(`{ x: ${p.x}, y: ${p.y} }`);
+                }}
+              >
+                <span className="text-zinc-500">{selected}</span>
+                {'  '}<span className="text-cyan-400">x:</span>{positions[selected].x}
+                {'  '}<span className="text-cyan-400">y:</span>{positions[selected].y}
+              </span>
+            )}
             {activeSceneId !== 'default' && (
               <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-900 text-indigo-300 border border-indigo-700 font-medium">
                 Scene: {activeSceneId}
@@ -440,6 +570,47 @@ export function StagePlotCanvas({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Vocalist layout templates — hidden in fullscreen */}
+      {!fullscreen && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 mb-2 px-1">
+            <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-widest mr-1 select-none w-20 shrink-0">
+              VOCAL LAYOUT
+            </span>
+            {VOCAL_TEMPLATES.map(t => (
+              <button
+                key={t.id}
+                onClick={() => applyTemplate(t.id)}
+                className="text-xs px-3 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 hover:bg-zinc-700 active:bg-zinc-600 transition-colors"
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 mb-3 px-1">
+            <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-widest mr-1 select-none w-20 shrink-0">
+              SAVE AS
+            </span>
+            {VOCAL_TEMPLATES.map(t => {
+              const flashing = savedFlash === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => handleSaveTemplate(t.id)}
+                  className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+                    flashing
+                      ? 'bg-emerald-700 border-emerald-500 text-white'
+                      : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 active:bg-zinc-700'
+                  }`}
+                >
+                  {flashing ? 'Saved!' : t.saveLabel}
+                </button>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* Scaled stage canvas */}

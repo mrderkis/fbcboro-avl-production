@@ -64,6 +64,12 @@ export interface StagePositions {
   activeSceneId: string;
   scenes: Record<string, Scene>;
   stageAssets: StageAsset[];
+  /**
+   * Reusable vocal layout templates keyed by template id (e.g. '5front').
+   * Each value is a flat list of slot coordinates filled in RF-number order
+   * when applied. Saved by the "Save N" buttons in the admin canvas.
+   */
+  vocalTemplates?: Record<string, PuckPosition[]>;
 }
 
 // ─── Constants ─────────────────────────────────────────────────────────────────

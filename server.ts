@@ -150,6 +150,11 @@ app.prepare().then(async () => {
     socket.on('stage:puck-move', (data: { posKey: string; x: number; y: number }) => {
       socket.broadcast.emit('stage:puck-move', data);
     });
+
+    // Relay bulk position updates (e.g. template apply) so other clients animate
+    socket.on('stage:bulk-move', (data: { positions: Record<string, { x: number; y: number }> }) => {
+      socket.broadcast.emit('stage:bulk-move', data);
+    });
   });
 
   // ── Initialise Sennheiser receiver monitoring ──
