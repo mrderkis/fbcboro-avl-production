@@ -2,7 +2,7 @@
   "planId": "88347588",
   "planTitle": "Forgiving What You Can't Forget",
   "planDate": "2026-05-10T08:15:00Z",
-  "lastSynced": "2026-05-05T05:07:57.677Z",
+  "lastSynced": "2026-05-06T18:38:58.267Z",
   "vocalists": [
     {
       "id": "1293809380",
@@ -19,7 +19,7 @@
       "team": "Vocalists",
       "position": "RF10 - 8:15 BGV - ALTO",
       "micAssignment": "RF10",
-      "status": "U"
+      "status": "C"
     },
     {
       "id": "1304688422",
@@ -124,14 +124,6 @@
       "name": "Josh Berry",
       "team": "Band",
       "position": "Drums",
-      "micAssignment": null,
-      "status": "U"
-    },
-    {
-      "id": "1304692542",
-      "name": "Jack Blackmon",
-      "team": "Band",
-      "position": "EG1",
       "micAssignment": null,
       "status": "U"
     },

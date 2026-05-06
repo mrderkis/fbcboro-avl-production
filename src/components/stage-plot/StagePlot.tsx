@@ -38,11 +38,13 @@ interface Props {
   stageImage?: string;
   fullscreen?: boolean;
   initialReversed?: boolean;
+  backgroundIsStream?: boolean;
+  backgroundRotateDeg?: number;
 }
 
 // ─── Server Component ─────────────────────────────────────────────────────────
 
-export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = false, initialReversed = true }: Props) {
+export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = false, initialReversed = true, backgroundIsStream = false, backgroundRotateDeg = 0 }: Props) {
   const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
 
   // ── Build IP → RF map (env var takes precedence over settings, matching micboard logic) ──
@@ -151,6 +153,8 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
       fullscreen={fullscreen}
       initialReversed={initialReversed}
       photoMap={photoMap}
+      backgroundIsStream={backgroundIsStream}
+      backgroundRotateDeg={backgroundRotateDeg}
     />
   );
 }

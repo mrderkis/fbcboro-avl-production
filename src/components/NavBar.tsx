@@ -41,8 +41,12 @@ export function NavBar() {
   };
 
   if (productionMode === null) return null;
-  // Monitor TV routes and mic-check overlay are chrome-free
+  // Kiosk routes are chrome-free: monitor TVs, mic-check overlay,
+  // stage-plot front/back projection views, and matrix display kiosks
+  // (everything under /matrix except the admin configurator).
   if (pathname.startsWith('/monitor') || pathname.startsWith('/mic-check')) return null;
+  if (pathname === '/stage-plot-front' || pathname === '/stage-plot-back') return null;
+  if (pathname === '/matrix' || (pathname.startsWith('/matrix/') && !pathname.startsWith('/matrix/admin'))) return null;
 
   if (productionMode) {
     return (

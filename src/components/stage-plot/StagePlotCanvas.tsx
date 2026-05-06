@@ -72,6 +72,8 @@ interface Props {
   fullscreen?: boolean;
   initialReversed?: boolean;
   photoMap?: Record<string, string>;
+  backgroundIsStream?: boolean;
+  backgroundRotateDeg?: number;
 }
 
 // ─── Pure helpers ──────────────────────────────────────────────────────────────
@@ -176,6 +178,8 @@ export function StagePlotCanvas({
   fullscreen = false,
   initialReversed = true,
   photoMap = {},
+  backgroundIsStream = false,
+  backgroundRotateDeg = 0,
 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -253,10 +257,12 @@ export function StagePlotCanvas({
   useLayoutEffect(() => {
     const el = outerRef.current;
     if (!el) return;
-    const computeScale = (w: number, h: number) => {
-      const sx = Math.min(1, w / STAGE_W);
-      const sy = Math.min(1, h / STAGE_H);
-      return fullscreen ? Math.min(sx, sy) : sx;
+    const computeScale = (w: number, _h: number) => {
+      // Fullscreen kiosks (stage-plot-front/back) run on dedicated 1920×1080
+      // displays — render at native 1:1 so layout coordinates map exactly to
+      // physical pixels regardless of browser chrome.
+      if (fullscreen) return 1;
+      return Math.min(1, w / STAGE_W);
     };
     setScale(computeScale(el.clientWidth, el.clientHeight));
     const obs = new ResizeObserver(([entry]) => {
@@ -460,7 +466,7 @@ export function StagePlotCanvas({
               marginLeft: -(STAGE_W / 2),
               marginTop:  -(STAGE_H / 2),
             }),
-            backgroundImage:    fullscreen ? undefined : `url('${stageImage}')`,
+            backgroundImage:    fullscreen || backgroundIsStream ? undefined : `url('${stageImage}')`,
             backgroundSize:     'cover',
             backgroundPosition: 'center',
             backgroundColor:    fullscreen ? 'transparent' : '#08080f',
@@ -471,6 +477,27 @@ export function StagePlotCanvas({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
         >
+          {/* MJPEG / streaming background — browser handles frame swaps natively */}
+          {backgroundIsStream && (
+            <img
+              src={stageImage}
+              alt=""
+              draggable={false}
+              style={{
+                position:      'absolute',
+                inset:          0,
+                width:         '100%',
+                height:        '100%',
+                objectFit:     'cover',
+                objectPosition: 'center',
+                transform:      backgroundRotateDeg ? `rotate(${backgroundRotateDeg}deg)` : undefined,
+                pointerEvents: 'none',
+                userSelect:    'none',
+                zIndex:         0,
+              }}
+            />
+          )}
+
           {/* Gradient veil — hidden in fullscreen (transparent OBS mode) */}
           {!fullscreen && (
             <div style={{
@@ -646,21 +673,49 @@ export function StagePlotCanvas({
 
                   {isOffline ? (
                     /* ── Offline state ── */
-                    <div style={{
-                      flex:           1,
-                      display:        'flex',
-                      flexDirection:  'column',
-                      alignItems:     'center',
-                      justifyContent: 'center',
-                      pointerEvents:  'none',
-                    }}>
-                      <div style={{ fontSize: 9, fontWeight: 800, color: 'rgba(255,255,255,0.28)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-                        NO LINK
+                    <>
+                      {/* Top row: RF position label (always visible) */}
+                      <div style={{
+                        display:        'flex',
+                        justifyContent: 'flex-start',
+                        alignItems:     'center',
+                        padding:        '4px 8px 0',
+                        flexShrink:      0,
+                        position:       'relative',
+                        zIndex:          1,
+                        pointerEvents:  'none',
+                      }}>
+                        <span style={{
+                          fontSize:    10,
+                          fontWeight:  700,
+                          color:       '#00D4FF',
+                          fontFamily: 'ui-monospace, monospace',
+                          letterSpacing: '0.05em',
+                          overflow:    'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace:  'nowrap',
+                          maxWidth:    BOX - 16,
+                        }}>
+                          {rfKey ?? formatPositionLabel(member.position, member.team)}
+                        </span>
                       </div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: 'rgba(255,255,255,0.45)', marginTop: 3, letterSpacing: '-0.3px', maxWidth: BOX - 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
-                        {firstName}
+
+                      <div style={{
+                        flex:           1,
+                        display:        'flex',
+                        flexDirection:  'column',
+                        alignItems:     'center',
+                        justifyContent: 'center',
+                        pointerEvents:  'none',
+                      }}>
+                        <div style={{ fontSize: 9, fontWeight: 800, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+                          NO LINK
+                        </div>
+                        <div style={{ fontSize: 20, fontWeight: 800, color: '#fff', marginTop: 3, letterSpacing: '-0.3px', maxWidth: BOX - 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                          {firstName}
+                        </div>
                       </div>
-                    </div>
+                    </>
                   ) : (
                     <>
                       {/* ── Top row: RF key + battery % ── */}

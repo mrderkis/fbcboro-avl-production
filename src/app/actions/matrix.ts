@@ -483,7 +483,7 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
         name: member.attributes.name || 'Unknown',
         position: member.attributes.team_position_name || 'Unassigned',
         status,
-        notificationsSent: member.attributes.prepare_notification !== false,
+        notificationsSent: member.attributes.prepare_notification === false,
       };
 
       if (status === 'D') {
