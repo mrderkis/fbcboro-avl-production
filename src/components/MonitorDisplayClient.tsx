@@ -649,6 +649,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 
 export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap, songAssignments }: Props) {
   const [cards,        setCards]        = useState<CardState[]>(initialCards);
+  const [songs,        setSongs]        = useState<SongAssignment[]>(songAssignments);
   const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
   const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
   const [sparklines,   setSparklines]   = useState<Record<string, number[]>>({});
@@ -678,6 +679,12 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
+
+      socket.on('pco:sync', (payload: { songAssignments?: SongAssignment[] }) => {
+        if (Array.isArray(payload?.songAssignments)) {
+          setSongs(payload.songAssignments);
+        }
+      });
 
       socket.on('ssc:update', (u: SscUpdate) => {
         const rfKey = ipMapRef.current[`${u.receiverIp}:${u.channel}`];
@@ -771,7 +778,7 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
               muteConfig={muteConfigByRf[card.rfKey] ?? null}
               frequency={card.frequency}
               photoMap={photoMap}
-              songAssignments={songAssignments}
+              songAssignments={songs}
             />
           ))}
         </div>

@@ -16,17 +16,6 @@ import path from 'path';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-export type AssetType =
-  | 'drums'
-  | 'piano'
-  | 'keyboard'
-  | 'wedge'
-  | 'guitar-amp'
-  | 'bass-amp'
-  | 'music-stand'
-  | 'podium'
-  | 'chair';
-
 export interface PuckPosition { x: number; y: number; }
 
 export interface Scene {
@@ -43,18 +32,45 @@ export interface Scene {
   puckPositions: Record<string, PuckPosition>;
 }
 
+/**
+ * A placed stage object (drum kit, wedge monitor, etc.). The image is sourced
+ * by filename from /public/stage-objects/ — drop a new SVG/PNG in there and
+ * it becomes available in the canvas palette.
+ */
 export interface StageAsset {
-  /** Stable unique ID — use a short nanoid() on creation. */
+  /** Stable unique ID — short random string assigned on creation. */
   id: string;
-  type: AssetType;
-  /** User-editable label shown on the canvas (e.g. "Pastor's Wedge"). */
-  label: string;
+  /** Filename inside /public/stage-objects/ (e.g. "drum-kit.svg"). */
+  imageFile: string;
+  /** Top-left position in stage space (1920×1080). */
   x: number;
   y: number;
-  /** Degrees, 0–360. */
-  rotation: number;
-  /** 1.0 = default render size. */
-  scale: number;
+  /** Render size in stage-space pixels. */
+  width:  number;
+  height: number;
+}
+
+/**
+ * A free-form text label dropped on the stage. Same drag/resize/delete UX as
+ * stage assets but with inline-editable text and per-label styling.
+ */
+export interface StageTextLabel {
+  id:        string;
+  text:      string;
+  x:         number;
+  y:         number;
+  width:     number;
+  height:    number;
+  /** Stage-space pixels (e.g. 32). */
+  fontSize:  number;
+  /** CSS color string for the font, e.g. "#ffffff". */
+  fontColor: string;
+  /** Whether to render a background fill behind the text. */
+  bgEnabled: boolean;
+  /** CSS color string for the background fill. */
+  bgColor:   string;
+  /** Background opacity 0–1. Ignored when bgEnabled is false. */
+  bgOpacity: number;
 }
 
 export interface StagePositions {
@@ -64,6 +80,8 @@ export interface StagePositions {
   activeSceneId: string;
   scenes: Record<string, Scene>;
   stageAssets: StageAsset[];
+  /** Free-form text labels placed on the stage (admin-managed). */
+  stageTextLabels?: StageTextLabel[];
   /**
    * Reusable vocal layout templates keyed by template id (e.g. '5front').
    * Each value is a flat list of slot coordinates filled in RF-number order
@@ -121,6 +139,45 @@ export async function writeStagePositions(data: StagePositions): Promise<void> {
     JSON.stringify(data, null, 2),
     'utf-8',
   );
+}
+
+// ─── Stage objects (palette) ───────────────────────────────────────────────────
+
+const STAGE_OBJECTS_DIR = path.join(process.cwd(), 'public', 'stage-objects');
+
+export interface StageObjectChoice {
+  filename: string;   // e.g. "drum-kit.svg"
+  label:    string;   // pretty name derived from filename
+  url:      string;   // public URL for the image
+}
+
+/**
+ * Scan /public/stage-objects/ and return the available objects users can drop
+ * onto the stage. Pretty label is derived from the filename (kebab → Title Case).
+ */
+export async function listStageObjects(): Promise<StageObjectChoice[]> {
+  try {
+    const { readdir } = await import('fs/promises');
+    const entries = await readdir(STAGE_OBJECTS_DIR, { withFileTypes: true });
+    const out: StageObjectChoice[] = [];
+    for (const e of entries) {
+      if (!e.isFile() || e.name.startsWith('.')) continue;
+      if (!/\.(svg|png|jpe?g|webp)$/i.test(e.name)) continue;
+      const base  = e.name.replace(/\.[^.]+$/, '');
+      const label = base
+        .replace(/[_-]+/g, ' ')
+        .replace(/\b\w/g, c => c.toUpperCase());
+      out.push({
+        filename: e.name,
+        label,
+        url:      `/stage-objects/${encodeURIComponent(e.name)}`,
+      });
+    }
+    out.sort((a, b) => a.label.localeCompare(b.label));
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────

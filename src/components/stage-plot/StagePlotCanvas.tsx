@@ -7,8 +7,17 @@ import {
   useCallback,
   useLayoutEffect,
 } from 'react';
-import type { StagePositions, PuckPosition } from '@/lib/stage-positions';
-import { saveScene, migrateDefaultScene, saveVocalTemplate } from '@/app/actions/stage';
+import type { StagePositions, PuckPosition, StageAsset, StageTextLabel, StageObjectChoice } from '@/lib/stage-positions';
+import type { PcoPlanItem } from '@/lib/pco';
+import {
+  saveScene,
+  migrateDefaultScene,
+  saveVocalTemplate,
+  selectPcoItem,
+  setActiveScene,
+  updateAssets,
+  updateTextLabels,
+} from '@/app/actions/stage';
 
 // ─── SSC socket payload ───────────────────────────────────────────────────────
 
@@ -140,6 +149,8 @@ interface Props {
   photoMap?: Record<string, string>;
   backgroundIsStream?: boolean;
   backgroundRotateDeg?: number;
+  planItems?: PcoPlanItem[];
+  stageObjectChoices?: StageObjectChoice[];
 }
 
 // ─── Pure helpers ──────────────────────────────────────────────────────────────
@@ -167,6 +178,17 @@ function formatDate(iso: string): string {
       weekday: 'long', month: 'long', day: 'numeric',
     });
   } catch { return iso; }
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const m = /^#?([a-f\d]{6}|[a-f\d]{3})$/i.exec(hex.trim());
+  if (!m) return hex; // fall back to the raw value
+  const raw = m[1]!;
+  const full = raw.length === 3 ? raw.split('').map(c => c + c).join('') : raw;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
 }
 
 function snapToGrid(v: number): number {
@@ -246,6 +268,8 @@ export function StagePlotCanvas({
   photoMap = {},
   backgroundIsStream = false,
   backgroundRotateDeg = 0,
+  planItems = [],
+  stageObjectChoices = [],
 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -261,6 +285,41 @@ export function StagePlotCanvas({
     initialStagePositions.vocalTemplates ?? {}
   );
   const [savedFlash,      setSavedFlash]      = useState<string | null>(null);
+  const [assets,          setAssets]          = useState<StageAsset[]>(initialStagePositions.stageAssets ?? []);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [pickerOpen,      setPickerOpen]      = useState(true);
+
+  // Rehydrate picker open/closed preference from localStorage after mount so we
+  // don't ping-pong SSR vs client state.
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('stage-plot-picker-open');
+      if (stored === '0') setPickerOpen(false);
+    } catch { /* ignore */ }
+  }, []);
+  const togglePicker = useCallback(() => {
+    setPickerOpen(v => {
+      const next = !v;
+      try { localStorage.setItem('stage-plot-picker-open', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const assetsRef = useRef<StageAsset[]>(assets);
+  useEffect(() => { assetsRef.current = assets; }, [assets]);
+
+  const [textLabels,     setTextLabels]     = useState<StageTextLabel[]>(initialStagePositions.stageTextLabels ?? []);
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
+  const textLabelsRef = useRef<StageTextLabel[]>(textLabels);
+  useEffect(() => { textLabelsRef.current = textLabels; }, [textLabels]);
+  // Per-scene positions cache, seeded from initial props and refreshed by
+  // scene-change broadcasts. Used for optimistic local updates on click.
+  const [sceneCache,      setSceneCache]      = useState<Record<string, Record<string, Pos>>>(() => {
+    const out: Record<string, Record<string, Pos>> = {};
+    for (const [id, scene] of Object.entries(initialStagePositions.scenes)) {
+      out[id] = scene.puckPositions ?? {};
+    }
+    return out;
+  });
 
   const activeSceneIdRef = useRef(activeSceneId);
   const membersRef       = useRef(members);
@@ -305,6 +364,25 @@ export function StagePlotCanvas({
       });
 
       socket.on('stage:scene-change', (payload: SceneChangePayload) => {
+        // If we just initiated this same scene change locally, skip applying
+        // positions from the broadcast AND don't refresh cache — the broadcast
+        // snapshot may be stale relative to drag saves we've already made.
+        // We still sync activeSceneId so the UI's active highlight matches.
+        const recent = recentClickRef.current;
+        const isOwnEcho = recent && recent.sceneId === payload.sceneId && Date.now() - recent.ts < 1500;
+        if (isOwnEcho) {
+          setActiveSceneId(payload.sceneId);
+          activeSceneIdRef.current = payload.sceneId;
+          return;
+        }
+
+        // External scene change — refresh cache and apply positions.
+        setSceneCache(prev => ({
+          ...prev,
+          default:           payload.defaultPositions,
+          [payload.sceneId]: payload.scenePositions,
+        }));
+
         const merged = { ...payload.defaultPositions, ...payload.scenePositions };
         setActiveSceneId(payload.sceneId);
         activeSceneIdRef.current = payload.sceneId;
@@ -323,6 +401,23 @@ export function StagePlotCanvas({
         setSceneTransition(true);
         setPositions(prev => ({ ...prev, ...data.positions }));
         setTimeout(() => setSceneTransition(false), 500);
+      });
+
+      // Authoritative asset list from updateAssets() server action.
+      socket.on('stage:assets-update', (data: { assets: StageAsset[] }) => {
+        setAssets(data.assets);
+      });
+
+      // Live move/resize from another client mid-drag (we don't get our own).
+      socket.on('stage:asset-move', (data: { id: string; x: number; y: number; width: number; height: number }) => {
+        setAssets(prev => prev.map(a => a.id === data.id ? { ...a, x: data.x, y: data.y, width: data.width, height: data.height } : a));
+      });
+
+      socket.on('stage:text-update', (data: { labels: StageTextLabel[] }) => {
+        setTextLabels(data.labels);
+      });
+      socket.on('stage:text-move', (data: { id: string; x: number; y: number; width: number; height: number }) => {
+        setTextLabels(prev => prev.map(t => t.id === data.id ? { ...t, x: data.x, y: data.y, width: data.width, height: data.height } : t));
       });
 
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
@@ -455,7 +550,15 @@ export function StagePlotCanvas({
     if (!drag.current) return;
     drag.current = null;
     if (stageRef.current) stageRef.current.style.cursor = '';
-    saveScene(activeSceneIdRef.current, positionsRef.current).catch(() => {});
+    const sceneId   = activeSceneIdRef.current;
+    const positions = { ...positionsRef.current };
+    // Update local cache so subsequent clicks of this scene apply fresh
+    // positions instead of the stale broadcast snapshot from selectPcoItem.
+    setSceneCache(prev => ({ ...prev, [sceneId]: positions }));
+    console.log('[drag] pointerUp → saveScene', sceneId);
+    saveScene(sceneId, positions)
+      .then(() => console.log('[drag] saveScene resolved'))
+      .catch(err => console.error('[drag] saveScene failed:', err));
   }, []);
 
   // ── Templates ────────────────────────────────────────────────────────────────
@@ -496,6 +599,138 @@ export function StagePlotCanvas({
     setSavedFlash(templateId);
     setTimeout(() => setSavedFlash(prev => (prev === templateId ? null : prev)), 1200);
   }, []);
+
+  // ── PCO item picker ──────────────────────────────────────────────────────────
+  // When the user clicks a scene we eagerly update activeSceneIdRef so that an
+  // immediate drag-and-release saves to the right scene without waiting for the
+  // websocket broadcast to round-trip back. recentClickRef lets us suppress our
+  // own broadcast echo so it doesn't overwrite drags made while the broadcast
+  // was in flight.
+  const recentClickRef = useRef<{ sceneId: string; ts: number } | null>(null);
+
+  const applySceneFromCache = useCallback((sceneId: string) => {
+    const scenePositions   = sceneCache[sceneId]   ?? {};
+    const defaultPositions = sceneCache['default'] ?? {};
+    const merged = { ...defaultPositions, ...scenePositions };
+    if (Object.keys(merged).length === 0) return;
+    setSceneTransition(true);
+    setPositions(prev => mergeWithStaging(membersRef.current, { ...prev, ...merged }));
+    setTimeout(() => setSceneTransition(false), 500);
+  }, [sceneCache]);
+
+  const handleSelectItem = useCallback((item: PcoPlanItem) => {
+    const sceneId = `pco:${item.id}`;
+    recentClickRef.current     = { sceneId, ts: Date.now() };
+    activeSceneIdRef.current   = sceneId;
+    setActiveSceneId(sceneId);
+    applySceneFromCache(sceneId);
+    selectPcoItem({
+      id:       item.id,
+      title:    item.title,
+      itemType: item.itemType,
+      header:   item.header,
+    }).catch(() => {});
+  }, [applySceneFromCache]);
+
+  const handleSelectDefault = useCallback(() => {
+    recentClickRef.current   = { sceneId: 'default', ts: Date.now() };
+    activeSceneIdRef.current = 'default';
+    setActiveSceneId('default');
+    applySceneFromCache('default');
+    setActiveScene('default').catch(() => {});
+  }, [applySceneFromCache]);
+
+  // ── Stage object assets ──────────────────────────────────────────────────────
+  const persistAssets = useCallback((next: StageAsset[]) => {
+    setAssets(next);
+    updateAssets(next).catch(() => {});
+  }, []);
+
+  const handleAddAsset = useCallback((choice: StageObjectChoice) => {
+    const newAsset: StageAsset = {
+      id:        Math.random().toString(36).slice(2, 10),
+      imageFile: choice.filename,
+      x:         (STAGE_W - 200) / 2,
+      y:         (STAGE_H - 200) / 2,
+      width:     200,
+      height:    200,
+    };
+    persistAssets([...assetsRef.current, newAsset]);
+    setSelectedAssetId(newAsset.id);
+  }, [persistAssets]);
+
+  const handleRemoveAsset = useCallback((id: string) => {
+    persistAssets(assetsRef.current.filter(a => a.id !== id));
+    setSelectedAssetId(prev => prev === id ? null : prev);
+  }, [persistAssets]);
+
+  // Live-only update during drag/resize — broadcasts to other clients without
+  // touching disk. The authoritative save fires on pointerUp via persistAssets.
+  const updateAssetLive = useCallback((id: string, patch: Partial<Pick<StageAsset, 'x' | 'y' | 'width' | 'height'>>) => {
+    setAssets(prev => prev.map(a => a.id === id ? { ...a, ...patch } : a));
+    const a = assetsRef.current.find(x => x.id === id);
+    if (a) {
+      socketRef.current?.emit('stage:asset-move', { id, x: patch.x ?? a.x, y: patch.y ?? a.y, width: patch.width ?? a.width, height: patch.height ?? a.height });
+    }
+  }, []);
+
+  // ── Text labels ──────────────────────────────────────────────────────────────
+  const persistTextLabels = useCallback((next: StageTextLabel[]) => {
+    setTextLabels(next);
+    updateTextLabels(next).catch(() => {});
+  }, []);
+
+  const handleAddText = useCallback(() => {
+    const newLabel: StageTextLabel = {
+      id:        Math.random().toString(36).slice(2, 10),
+      text:      'Text',
+      x:         (STAGE_W - 300) / 2,
+      y:         (STAGE_H - 80) / 2,
+      width:     300,
+      height:    80,
+      fontSize:  32,
+      fontColor: '#ffffff',
+      bgEnabled: false,
+      bgColor:   '#000000',
+      bgOpacity: 0.5,
+    };
+    persistTextLabels([...textLabelsRef.current, newLabel]);
+    setSelectedTextId(newLabel.id);
+  }, [persistTextLabels]);
+
+  const handleRemoveText = useCallback((id: string) => {
+    persistTextLabels(textLabelsRef.current.filter(t => t.id !== id));
+    setSelectedTextId(prev => prev === id ? null : prev);
+  }, [persistTextLabels]);
+
+  const updateTextLive = useCallback((id: string, patch: Partial<Pick<StageTextLabel, 'x' | 'y' | 'width' | 'height'>>) => {
+    setTextLabels(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
+    const t = textLabelsRef.current.find(x => x.id === id);
+    if (t) {
+      socketRef.current?.emit('stage:text-move', { id, x: patch.x ?? t.x, y: patch.y ?? t.y, width: patch.width ?? t.width, height: patch.height ?? t.height });
+    }
+  }, []);
+
+  const updateTextProps = useCallback((id: string, patch: Partial<StageTextLabel>) => {
+    const next = textLabelsRef.current.map(t => t.id === id ? { ...t, ...patch } : t);
+    persistTextLabels(next);
+  }, [persistTextLabels]);
+
+  // Group items by header for the picker panel.
+  const groupedItems = (() => {
+    const groups: { header: string; items: PcoPlanItem[] }[] = [];
+    let current: { header: string; items: PcoPlanItem[] } | null = null;
+    for (const it of planItems) {
+      if (it.itemType === 'header') continue; // headers become section labels
+      const key = it.header ?? 'Other';
+      if (!current || current.header !== key) {
+        current = { header: key, items: [] };
+        groups.push(current);
+      }
+      current.items.push(it);
+    }
+    return groups;
+  })();
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
@@ -610,6 +845,28 @@ export function StagePlotCanvas({
               );
             })}
           </div>
+          <div className="flex flex-wrap items-center gap-2 mb-3 px-1">
+            <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-widest mr-1 select-none w-20 shrink-0">
+              OBJECTS
+            </span>
+            <button
+              onClick={handleAddText}
+              className="text-xs px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white active:bg-zinc-700 transition-colors inline-flex items-center gap-1.5"
+              title="Add a text label"
+            >
+              <span className="text-cyan-400">+</span>Text
+            </button>
+            {stageObjectChoices.map(c => (
+              <button
+                key={c.filename}
+                onClick={() => handleAddAsset(c)}
+                className="text-xs px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white active:bg-zinc-700 transition-colors inline-flex items-center gap-1.5"
+                title={`Add ${c.label}`}
+              >
+                <span className="text-cyan-400">+</span>{c.label}
+              </button>
+            ))}
+          </div>
         </>
       )}
 
@@ -701,6 +958,237 @@ export function StagePlotCanvas({
               STAGING AREA — drag cards to their positions
             </div>
           )}
+
+          {/* ── Text labels — render below pucks, above assets ────────────────── */}
+          {textLabels.map(label => {
+            const isSelected = selectedTextId === label.id;
+            const displayX   = reversed ? STAGE_W - label.x - label.width  : label.x;
+            const displayY   = reversed ? STAGE_H - label.y - label.height : label.y;
+            const bgRgba     = label.bgEnabled ? hexToRgba(label.bgColor, label.bgOpacity) : 'transparent';
+            return (
+              <div
+                key={label.id}
+                onPointerDown={e => {
+                  if (fullscreen) return;
+                  // Editing the text content shouldn't start a drag.
+                  const target = e.target as HTMLElement;
+                  if (target.getAttribute('contenteditable') === 'true') return;
+                  const mode = target.dataset['textHandle']; // 'resize' or undefined
+                  const startClientX = e.clientX;
+                  const startClientY = e.clientY;
+                  const start = { x: label.x, y: label.y, width: label.width, height: label.height };
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  setSelectedTextId(label.id);
+
+                  const onMove = (ev: PointerEvent) => {
+                    const dx = (ev.clientX - startClientX) / scale * (reversed ? -1 : 1);
+                    const dy = (ev.clientY - startClientY) / scale * (reversed ? -1 : 1);
+                    if (mode === 'resize') {
+                      const w = Math.max(60, Math.min(STAGE_W - start.x, snapToGrid(start.width  + dx)));
+                      const h = Math.max(32, Math.min(STAGE_H - start.y, snapToGrid(start.height + dy)));
+                      updateTextLive(label.id, { width: w, height: h });
+                    } else {
+                      const x = Math.max(0, Math.min(STAGE_W - start.width,  snapToGrid(start.x + dx)));
+                      const y = Math.max(0, Math.min(STAGE_H - start.height, snapToGrid(start.y + dy)));
+                      updateTextLive(label.id, { x, y });
+                    }
+                  };
+                  const onUp = () => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup',   onUp);
+                    updateTextLabels(textLabelsRef.current).catch(() => {});
+                  };
+                  window.addEventListener('pointermove', onMove);
+                  window.addEventListener('pointerup',   onUp);
+                }}
+                style={{
+                  position: 'absolute',
+                  left:      0,
+                  top:       0,
+                  width:     label.width,
+                  height:    label.height,
+                  transform: `translate(${displayX}px, ${displayY}px)`,
+                  // Counter-rotate label text when stage is reversed so it stays
+                  // readable for the operator.
+                  zIndex:    isSelected ? 6 : 4,
+                  cursor:    fullscreen ? 'default' : 'grab',
+                  touchAction: 'none',
+                  pointerEvents: fullscreen ? 'none' : 'auto',
+                  display: 'flex',
+                  alignItems:     'center',
+                  justifyContent: 'center',
+                  background:    bgRgba,
+                  borderRadius:  6,
+                }}
+              >
+                <div
+                  contentEditable={!fullscreen && isSelected}
+                  suppressContentEditableWarning
+                  onBlur={e => {
+                    const newText = e.currentTarget.innerText;
+                    if (newText !== label.text) updateTextProps(label.id, { text: newText });
+                  }}
+                  onPointerDown={e => { if (isSelected && !fullscreen) e.stopPropagation(); }}
+                  style={{
+                    fontSize:   label.fontSize,
+                    color:      label.fontColor,
+                    fontWeight: 700,
+                    lineHeight: 1.1,
+                    textAlign:  'center',
+                    padding:    '4px 10px',
+                    outline:    'none',
+                    cursor:     isSelected && !fullscreen ? 'text' : 'inherit',
+                    width:      '100%',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak:  'break-word',
+                  }}
+                >
+                  {label.text}
+                </div>
+
+                {!fullscreen && isSelected && (
+                  <>
+                    {/* × delete */}
+                    <button
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); handleRemoveText(label.id); }}
+                      style={{
+                        position: 'absolute', top: -10, right: -10,
+                        width: 24, height: 24, borderRadius: 12,
+                        background: 'rgba(239,68,68,0.95)', color: '#fff',
+                        border: '2px solid #fff', fontSize: 14, fontWeight: 700,
+                        lineHeight: '20px', cursor: 'pointer', padding: 0,
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                      }}
+                      title="Remove"
+                    >×</button>
+                    {/* resize handle */}
+                    <div
+                      data-text-handle="resize"
+                      style={{
+                        position: 'absolute', right: -8, bottom: -8,
+                        width: 16, height: 16, borderRadius: 4,
+                        background: '#fff', border: '2px solid #06b6d4',
+                        cursor: 'nwse-resize',
+                      }}
+                      title="Resize"
+                    />
+                    {/* dashed selection outline */}
+                    <div style={{
+                      position: 'absolute', inset: -2,
+                      border: '2px dashed rgba(6,182,212,0.7)',
+                      pointerEvents: 'none', borderRadius: 6,
+                    }} />
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {/* ── Stage objects (assets) — render below pucks ───────────────────── */}
+          {assets.map(asset => {
+            const isSelected = selectedAssetId === asset.id;
+            const displayX   = reversed ? STAGE_W - asset.x - asset.width  : asset.x;
+            const displayY   = reversed ? STAGE_H - asset.y - asset.height : asset.y;
+            return (
+              <div
+                key={asset.id}
+                data-asset-id={asset.id}
+                onPointerDown={e => {
+                  if (fullscreen) return;
+                  // Distinguish move vs resize via data-attribute on the target
+                  const target = e.target as HTMLElement;
+                  const mode   = target.dataset['assetHandle']; // 'resize' or undefined
+                  const startClientX = e.clientX;
+                  const startClientY = e.clientY;
+                  const startA = { x: asset.x, y: asset.y, width: asset.width, height: asset.height };
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  setSelectedAssetId(asset.id);
+
+                  const onMove = (ev: PointerEvent) => {
+                    const dx = (ev.clientX - startClientX) / scale * (reversed ? -1 : 1);
+                    const dy = (ev.clientY - startClientY) / scale * (reversed ? -1 : 1);
+                    if (mode === 'resize') {
+                      const ratio = startA.width / startA.height;
+                      let w = Math.max(40, snapToGrid(startA.width + dx));
+                      let h = Math.max(40, snapToGrid(w / ratio));
+                      w = Math.min(w, STAGE_W - startA.x);
+                      h = Math.min(h, STAGE_H - startA.y);
+                      updateAssetLive(asset.id, { width: w, height: h });
+                    } else {
+                      const x = Math.max(0, Math.min(STAGE_W - startA.width,  snapToGrid(startA.x + dx)));
+                      const y = Math.max(0, Math.min(STAGE_H - startA.height, snapToGrid(startA.y + dy)));
+                      updateAssetLive(asset.id, { x, y });
+                    }
+                  };
+                  const onUp = () => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup',   onUp);
+                    // Authoritative save (broadcasts via updateAssets)
+                    updateAssets(assetsRef.current).catch(() => {});
+                  };
+                  window.addEventListener('pointermove', onMove);
+                  window.addEventListener('pointerup',   onUp);
+                }}
+                style={{
+                  position: 'absolute',
+                  left:      0,
+                  top:       0,
+                  width:     asset.width,
+                  height:    asset.height,
+                  transform: `translate(${displayX}px, ${displayY}px)`,
+                  zIndex:    isSelected ? 5 : 3,
+                  cursor:    fullscreen ? 'default' : 'grab',
+                  touchAction: 'none',
+                  pointerEvents: fullscreen ? 'none' : 'auto',
+                }}
+              >
+                <img
+                  src={`/stage-objects/${encodeURIComponent(asset.imageFile)}`}
+                  alt=""
+                  draggable={false}
+                  style={{ width: '100%', height: '100%', display: 'block', pointerEvents: 'none', userSelect: 'none' }}
+                />
+                {!fullscreen && isSelected && (
+                  <>
+                    {/* × delete */}
+                    <button
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); handleRemoveAsset(asset.id); }}
+                      style={{
+                        position: 'absolute', top: -10, right: -10,
+                        width: 24, height: 24, borderRadius: 12,
+                        background: 'rgba(239,68,68,0.95)', color: '#fff',
+                        border: '2px solid #fff', fontSize: 14, fontWeight: 700,
+                        lineHeight: '20px', cursor: 'pointer', padding: 0,
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
+                      }}
+                      title="Remove"
+                    >×</button>
+                    {/* resize handle */}
+                    <div
+                      data-asset-handle="resize"
+                      style={{
+                        position: 'absolute', right: -8, bottom: -8,
+                        width: 16, height: 16, borderRadius: 4,
+                        background: '#fff', border: '2px solid #06b6d4',
+                        cursor: 'nwse-resize',
+                      }}
+                      title="Resize"
+                    />
+                    {/* dashed selection outline */}
+                    <div style={{
+                      position: 'absolute', inset: -2,
+                      border: '2px dashed rgba(6,182,212,0.7)',
+                      pointerEvents: 'none', borderRadius: 4,
+                    }} />
+                  </>
+                )}
+              </div>
+            );
+          })}
 
           {/* ── Pucks ─────────────────────────────────────────────────────────── */}
           {members.map(member => {
@@ -1120,6 +1608,144 @@ export function StagePlotCanvas({
           )}
         </div>
       </div>
+
+      {/* Collapsed tab — click to re-open the picker */}
+      {!fullscreen && groupedItems.length > 0 && !pickerOpen && (
+        <button
+          onClick={togglePicker}
+          className="fixed bottom-4 right-4 z-40 px-3 py-2 bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-2xl text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-2"
+          title="Show plan items"
+        >
+          <span className="text-cyan-400 text-base leading-none">‹</span>
+          <span className="text-[10px] font-bold tracking-widest uppercase">Plan Items</span>
+        </button>
+      )}
+
+      {/* Text-label styling toolbar — admin-only, top-center when a label is selected */}
+      {!fullscreen && selectedTextId && (() => {
+        const t = textLabels.find(x => x.id === selectedTextId);
+        if (!t) return null;
+        return (
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-2xl px-3 py-2 text-xs text-zinc-300">
+            <label className="flex items-center gap-1.5">
+              <span className="text-zinc-500 text-[10px] tracking-widest uppercase">Size</span>
+              <input
+                type="number"
+                min={8}
+                max={200}
+                value={t.fontSize}
+                onChange={e => updateTextProps(t.id, { fontSize: Math.max(8, Math.min(200, Number(e.target.value) || t.fontSize)) })}
+                className="w-14 bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span className="text-zinc-500 text-[10px] tracking-widest uppercase">Font</span>
+              <input
+                type="color"
+                value={t.fontColor}
+                onChange={e => updateTextProps(t.id, { fontColor: e.target.value })}
+                className="w-7 h-6 bg-transparent border border-zinc-700 rounded cursor-pointer"
+              />
+            </label>
+            <span className="w-px h-5 bg-zinc-800" />
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={t.bgEnabled}
+                onChange={e => updateTextProps(t.id, { bgEnabled: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              <span className="text-zinc-500 text-[10px] tracking-widest uppercase">BG</span>
+            </label>
+            <label className={`flex items-center gap-1.5 ${t.bgEnabled ? '' : 'opacity-40 pointer-events-none'}`}>
+              <input
+                type="color"
+                value={t.bgColor}
+                onChange={e => updateTextProps(t.id, { bgColor: e.target.value })}
+                className="w-7 h-6 bg-transparent border border-zinc-700 rounded cursor-pointer"
+              />
+            </label>
+            <label className={`flex items-center gap-1.5 ${t.bgEnabled ? '' : 'opacity-40 pointer-events-none'}`}>
+              <span className="text-zinc-500 text-[10px] tracking-widest uppercase">Opacity</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(t.bgOpacity * 100)}
+                onChange={e => updateTextProps(t.id, { bgOpacity: Number(e.target.value) / 100 })}
+                className="w-24 accent-cyan-500"
+              />
+              <span className="w-7 text-right tabular-nums text-zinc-500">{Math.round(t.bgOpacity * 100)}%</span>
+            </label>
+            <button
+              onClick={() => setSelectedTextId(null)}
+              className="ml-1 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 w-6 h-6 rounded flex items-center justify-center text-base leading-none"
+              title="Done"
+            >
+              ×
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* PCO item picker — admin-only, floats at bottom-right of the viewport */}
+      {!fullscreen && groupedItems.length > 0 && pickerOpen && (
+        <div className="fixed bottom-4 right-4 z-40 w-72 max-h-[60vh] flex flex-col bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-2xl">
+          <div className="px-3 py-2 border-b border-zinc-800 flex items-center justify-between gap-2">
+            <span className="text-zinc-500 text-[10px] font-bold tracking-widest uppercase">
+              Plan Items
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={handleSelectDefault}
+                className={`text-[10px] font-bold tracking-widest uppercase px-2 py-0.5 rounded transition-colors ${
+                  activeSceneId === 'default'
+                    ? 'bg-indigo-700 text-white'
+                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800'
+                }`}
+              >
+                Default
+              </button>
+              <button
+                onClick={togglePicker}
+                className="text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 w-6 h-6 rounded flex items-center justify-center text-base leading-none"
+                title="Hide panel"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+          <div className="overflow-y-auto flex-1 p-2 space-y-2">
+            {groupedItems.map(group => (
+              <div key={group.header}>
+                <div className="text-[9px] font-bold tracking-widest uppercase text-zinc-600 px-1 pb-1">
+                  {group.header}
+                </div>
+                <div className="space-y-0.5">
+                  {group.items.map(item => {
+                    const sceneId = `pco:${item.id}`;
+                    const active  = activeSceneId === sceneId;
+                    const accent  = item.itemType === 'song' ? 'text-cyan-400' : 'text-zinc-400';
+                    return (
+                      <button
+                        key={item.id}
+                        onClick={() => handleSelectItem(item)}
+                        className={`w-full text-left text-xs px-2 py-1 rounded transition-colors ${
+                          active
+                            ? 'bg-indigo-900 text-indigo-100 border border-indigo-700'
+                            : 'border border-transparent hover:bg-zinc-900 text-zinc-300'
+                        }`}
+                      >
+                        <span className={active ? '' : accent}>{item.title || '(untitled)'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Legend — hidden in fullscreen */}
       {!fullscreen && (

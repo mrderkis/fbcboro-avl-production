@@ -3,17 +3,23 @@
 import { useState, useEffect, useRef } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
+type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
+
 interface SscUpdate {
   receiverIp: string;
-  channel: 1 | 2;
-  mute: boolean | null;
-  battery: number | null;
-  signal: number | null;
-  txName: string | null;
+  channel:    1 | 2;
+  mute:       boolean | null;
+  battery:    number | null;
+  signal:     number | null;
+  txName:     string | null;
+  txConnected?: boolean;
+  rxMute?:    boolean | null;
+  txMute?:    boolean | null;
+  muteConfig?: MuteConfig;
 }
 
 interface Props {
-  initialCards: CardState[];
+  initialCards:  CardState[];
   ipChannelToRf: Record<string, string>;
 }
 
@@ -27,12 +33,34 @@ function getInitials(name: string): string {
     .slice(0, 3);
 }
 
+// Same priority hierarchy used on /monitor1 + /monitor2 — derived from the
+// EW-DX Companion module. Only return true when the receiver/TX is actively
+// muted; offline ("no link") and MUTE DISABLED don't count.
+function isMicMuted(
+  offline:   boolean,
+  rx:        boolean | null,
+  tx:        boolean | null,
+  config:    MuteConfig,
+): boolean {
+  if (offline)          return false;
+  if (config === 'off') return false; // MUTE DISABLED — not actually muted
+  if (rx === true)      return true;
+  if (tx === true)      return true;
+  return false;
+}
+
 export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
   const [cards, setCards] = useState<CardState[]>(initialCards);
+  // Mute detail is tracked separately so we can replicate the monitor's
+  // hierarchy without widening CardState everywhere.
+  const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
+  const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
+
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
 
-  // Make the page background transparent for OBS browser source
+  // Transparent page — designed to be overlaid on the stage display feed.
   useEffect(() => {
     const prevBody = document.body.style.backgroundColor;
     const prevHtml = document.documentElement.style.backgroundColor;
@@ -44,7 +72,6 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
     };
   }, []);
 
-  // Socket.io — same subscription pattern as MonitorDisplayClient
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
@@ -56,44 +83,28 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
         setCards(prev => prev.map(c =>
           c.rfKey !== rfKey ? c : {
             ...c,
-            mute:    u.mute    !== null ? u.mute    : c.mute,
-            battery: u.battery !== null ? u.battery : c.battery,
-            signal:  u.signal  !== null ? u.signal  : c.signal,
+            mute:        u.mute    !== null ? u.mute    : c.mute,
+            battery:     u.battery !== null ? u.battery : c.battery,
+            signal:      u.signal  !== null ? u.signal  : c.signal,
+            txConnected: u.txConnected !== undefined ? u.txConnected : c.txConnected,
           }
         ));
+        if (u.rxMute     !== undefined) setRxMuteByRf(    prev => ({ ...prev, [rfKey]: u.rxMute! }));
+        if (u.txMute     !== undefined) setTxMuteByRf(    prev => ({ ...prev, [rfKey]: u.txMute! }));
+        if (u.muteConfig !== undefined) setMuteConfigByRf(prev => ({ ...prev, [rfKey]: u.muteConfig! }));
       });
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
   }, []);
 
-  if (cards.length === 0) {
-    return (
-      <div
-        style={{
-          position:       'fixed',
-          inset:           0,
-          background:     'transparent',
-          display:        'flex',
-          alignItems:     'flex-end',
-          justifyContent: 'center',
-          padding:         24,
-        }}
-      >
-        <div
-          style={{
-            background:   'rgba(0,0,0,0.7)',
-            borderRadius:  16,
-            padding:      '20px 36px',
-            color:        'rgba(255,255,255,0.45)',
-            fontSize:      14,
-          }}
-        >
-          No mic assignments — run a PCO sync first
-        </div>
-      </div>
-    );
-  }
+  // Only display mics that are actively muted. Live/off/no-link → invisible.
+  const mutedCards = cards.filter(c => {
+    const offline = c.txConnected === false;
+    return isMicMuted(offline, rxMuteByRf[c.rfKey] ?? null, txMuteByRf[c.rfKey] ?? null, muteConfigByRf[c.rfKey] ?? null);
+  });
+
+  if (mutedCards.length === 0) return null;
 
   return (
     <div
@@ -104,119 +115,84 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
         display:        'flex',
         alignItems:     'flex-end',
         justifyContent: 'center',
+        pointerEvents:  'none',
       }}
     >
-      {/* Bottom HUD strip */}
       <div
         style={{
           display:        'flex',
-          alignItems:     'center',
+          alignItems:     'flex-end',
           justifyContent: 'center',
           flexWrap:       'wrap',
           gap:             20,
-          padding:        '18px 40px 30px',
-          width:          '100%',
-          background:     'rgba(0,0,0,0.75)',
-          backdropFilter: 'blur(10px)',
-          borderTop:      '1px solid rgba(255,255,255,0.07)',
+          padding:        '24px 40px 36px',
         }}
       >
-        {cards.map(card => {
-          const hasData  = card.battery !== null || card.signal !== null;
-          const isMuted  = card.mute === true;
-          const isLive   = hasData && !isMuted;
+        {mutedCards.map(card => {
           const initials = getInitials(card.name || card.hardwareName || card.rfKey);
           const label    = (card.name || card.hardwareName || '').split(' ')[0] || card.rfKey;
-
-          const boxShadow = isLive
-            ? '0 0 0 3px rgba(16,185,129,0.95), 0 0 28px 8px rgba(16,185,129,0.45)'
-            : 'none';
 
           return (
             <div
               key={card.rfKey}
-              style={{
-                display:        'flex',
-                flexDirection:  'column',
-                alignItems:     'center',
-                gap:             8,
-                opacity:         hasData ? 1 : 0.3,
-                transition:     'opacity 0.4s ease',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}
             >
               {/* RF key above circle */}
               <div
                 style={{
-                  fontSize:      10,
+                  fontSize:      11,
                   fontWeight:    700,
-                  color:        'rgba(255,255,255,0.4)',
+                  color:        '#fff',
                   letterSpacing: '0.1em',
+                  textShadow:   '0 1px 4px rgba(0,0,0,0.9)',
                 }}
               >
                 {card.rfKey}
               </div>
 
-              {/* Circle */}
+              {/* Muted circle */}
               <div
                 style={{
                   position:        'relative',
                   width:            90,
                   height:           90,
                   borderRadius:    '50%',
-                  backgroundColor: 'rgba(18,18,18,0.94)',
-                  border:          '2px solid rgba(255,255,255,0.13)',
-                  boxShadow,
+                  backgroundColor: 'rgba(220,38,38,0.92)',
+                  border:          '3px solid rgba(255,255,255,0.85)',
+                  boxShadow:       '0 4px 18px rgba(0,0,0,0.6), 0 0 30px rgba(220,38,38,0.55)',
                   display:         'flex',
                   alignItems:      'center',
                   justifyContent:  'center',
                   flexShrink:       0,
-                  transition:      'box-shadow 0.35s ease',
                 }}
               >
-                {/* Initials */}
                 <span
                   style={{
+                    position:      'absolute',
                     fontSize:      26,
                     fontWeight:    800,
-                    color:         '#fff',
+                    color:         'rgba(255,255,255,0.4)',
                     letterSpacing: '-1px',
                     lineHeight:     1,
-                    pointerEvents: 'none',
                   }}
                 >
                   {initials}
                 </span>
-
-                {/* Muted overlay */}
-                {isMuted && (
-                  <div
-                    style={{
-                      position:        'absolute',
-                      inset:            0,
-                      borderRadius:    '50%',
-                      backgroundColor: 'rgba(220,38,38,0.88)',
-                      display:         'flex',
-                      alignItems:      'center',
-                      justifyContent:  'center',
-                    }}
-                  >
-                    <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
-                      <line x1="12" y1="12" x2="32" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round"/>
-                      <line x1="32" y1="12" x2="12" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round"/>
-                    </svg>
-                  </div>
-                )}
+                <svg width="56" height="56" viewBox="0 0 44 44" fill="none" style={{ position: 'relative' }}>
+                  <line x1="12" y1="12" x2="32" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round" />
+                  <line x1="32" y1="12" x2="12" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round" />
+                </svg>
               </div>
 
               {/* Name below circle */}
               <div
                 style={{
-                  fontSize:      13,
-                  fontWeight:    600,
-                  color:         isLive ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.4)',
+                  fontSize:      14,
+                  fontWeight:    700,
+                  color:        '#fff',
                   letterSpacing: '0.02em',
                   whiteSpace:   'nowrap',
-                  transition:   'color 0.35s ease',
+                  textShadow:   '0 1px 4px rgba(0,0,0,0.9)',
                 }}
               >
                 {label}

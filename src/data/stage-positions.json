@@ -7,6 +7,406 @@
       "label": "Default Layout",
       "puckPositions": {
         "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 540,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 1320,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189980637": {
+      "id": "pco:1189980637",
+      "label": "To God Be The Glory",
+      "pcoItemId": "1189980637",
+      "pcoItemName": "To God Be The Glory",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 780,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1380,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 500,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 640,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 920,
+          "y": 320
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 260,
+          "y": 540
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189978360": {
+      "id": "pco:1189978360",
+      "label": "Goodness Of God",
+      "pcoItemId": "1189978360",
+      "pcoItemName": "Goodness Of God",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 780,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1380,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 500,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 640,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 920,
+          "y": 320
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 260,
+          "y": 540
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1194786956": {
+      "id": "pco:1194786956",
+      "label": "Parent Child Dedication",
+      "pcoItemId": "1194786956",
+      "pcoItemName": "Parent Child Dedication",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 220,
+          "y": 420
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1760,
+          "y": 360
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1680,
+          "y": 400
+        },
+        "RF4 - FRONTLINE": {
+          "x": 200,
+          "y": 380
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 140,
+          "y": 320
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1800,
+          "y": 240
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 60,
+          "y": 320
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1800,
+          "y": 300
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 1800,
+          "y": 400
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 240,
+          "y": 520
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1800,
+          "y": 180
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 120,
+          "y": 400
+        }
+      }
+    },
+    "pco:1189094189": {
+      "id": "pco:1189094189",
+      "label": "Announcement Video",
+      "pcoItemId": "1189094189",
+      "pcoItemName": "Announcement Video",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 260,
+          "y": 380
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1800,
+          "y": 340
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1700,
+          "y": 380
+        },
+        "RF4 - FRONTLINE": {
+          "x": 180,
+          "y": 400
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 160,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1800,
+          "y": 300
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 60,
+          "y": 300
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1740,
+          "y": 340
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 1780,
+          "y": 380
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 200,
+          "y": 580
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1800,
+          "y": 260
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 60,
+          "y": 260
+        }
+      }
+    },
+    "pco:1189094283": {
+      "id": "pco:1189094283",
+      "label": "Pastor Led Prayer Time",
+      "pcoItemId": "1189094283",
+      "pcoItemName": "Pastor Led Prayer Time",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
           "x": 780,
           "y": 540
         },
@@ -59,8 +459,8 @@
           "y": 600
         },
         "EG2": {
-          "x": 280,
-          "y": 520
+          "x": 260,
+          "y": 540
         },
         "Keys": {
           "x": 1760,
@@ -79,9 +479,714 @@
           "y": 120
         }
       }
+    },
+    "pco:1196546435": {
+      "id": "pco:1196546435",
+      "label": "Christus Victor (Amen)",
+      "pcoItemId": "1196546435",
+      "pcoItemName": "Christus Victor (Amen)",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 920,
+          "y": 320
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1180,
+          "y": 340
+        },
+        "RF3 - FRONTLINE": {
+          "x": 780,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 640,
+          "y": 300
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 800,
+          "y": 220
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1300,
+          "y": 240
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 1060,
+          "y": 220
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 220,
+          "y": 560
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189979088": {
+      "id": "pco:1189979088",
+      "label": "Behold Our God",
+      "pcoItemId": "1189979088",
+      "pcoItemName": "Behold Our God",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 780,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 640,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 920,
+          "y": 320
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1720,
+          "y": 40
+        },
+        "EG1": {
+          "x": 200,
+          "y": 600
+        },
+        "EG2": {
+          "x": 220,
+          "y": 560
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 260
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189094183": {
+      "id": "pco:1189094183",
+      "label": "Announcement Video",
+      "pcoItemId": "1189094183",
+      "pcoItemName": "Announcement Video",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1194245185": {
+      "id": "pco:1194245185",
+      "label": "Glorious Day (Passion Band)",
+      "pcoItemId": "1194245185",
+      "pcoItemName": "Glorious Day (Passion Band)",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1194259345": {
+      "id": "pco:1194259345",
+      "label": "What He's Done",
+      "pcoItemId": "1194259345",
+      "pcoItemName": "What He's Done",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189094245": {
+      "id": "pco:1189094245",
+      "label": "Pastor Led Prayer Time",
+      "pcoItemId": "1189094245",
+      "pcoItemName": "Pastor Led Prayer Time",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189094290": {
+      "id": "pco:1189094290",
+      "label": "Sermon",
+      "pcoItemId": "1189094290",
+      "pcoItemName": "Sermon",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1189094284": {
+      "id": "pco:1189094284",
+      "label": "Bumper",
+      "pcoItemId": "1189094284",
+      "pcoItemName": "Bumper",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 480,
+          "y": 540
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
     }
   },
-  "stageAssets": [],
+  "stageAssets": [
+    {
+      "id": "ji8yevik",
+      "imageFile": "DRUMSET.svg",
+      "x": 1680,
+      "y": 60,
+      "width": 160,
+      "height": 160
+    },
+    {
+      "id": "od3eqigh",
+      "imageFile": "VIOLIN.svg",
+      "x": 380,
+      "y": 140,
+      "width": 80,
+      "height": 80
+    },
+    {
+      "id": "hc20aai6",
+      "imageFile": "FLUTE.svg",
+      "x": 340,
+      "y": 200,
+      "width": 60,
+      "height": 60
+    },
+    {
+      "id": "u7vnvfzj",
+      "imageFile": "FRENCH HORN.svg",
+      "x": 240,
+      "y": 160,
+      "width": 60,
+      "height": 60
+    },
+    {
+      "id": "b632wus9",
+      "imageFile": "CELLO.svg",
+      "x": 240,
+      "y": 240,
+      "width": 100,
+      "height": 100
+    },
+    {
+      "id": "wjsqdcms",
+      "imageFile": "BASSOON.svg",
+      "x": 160,
+      "y": 160,
+      "width": 100,
+      "height": 100
+    },
+    {
+      "id": "xej784j4",
+      "imageFile": "TUBA.svg",
+      "x": 260,
+      "y": 40,
+      "width": 60,
+      "height": 60
+    },
+    {
+      "id": "8dz4uyr1",
+      "imageFile": "TRUMPET.svg",
+      "x": 300,
+      "y": 80,
+      "width": 80,
+      "height": 80
+    }
+  ],
   "vocalTemplates": {
     "4front": [
       {
@@ -267,5 +1372,6 @@
         "y": 360
       }
     ]
-  }
+  },
+  "stageTextLabels": []
 }

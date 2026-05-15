@@ -90,6 +90,9 @@ function runPcoSync(io: IOServer, label: string): void {
   syncPCOToDataPool()
     .then(data => {
       console.log(`[PCO] ${label} sync complete`);
+      // Push the fresh song-leader assignments to all connected monitor clients
+      // so they update without needing a browser refresh.
+      io.emit('pco:sync', { songAssignments: data.songAssignments ?? [] });
       checkSceneAutoAdvance(io, data.planId).catch((err: unknown) => {
         console.warn('[Stage] Scene auto-advance error:', err instanceof Error ? err.message : err);
       });
@@ -154,6 +157,17 @@ app.prepare().then(async () => {
     // Relay bulk position updates (e.g. template apply) so other clients animate
     socket.on('stage:bulk-move', (data: { positions: Record<string, { x: number; y: number }> }) => {
       socket.broadcast.emit('stage:bulk-move', data);
+    });
+
+    // Relay live stage-asset edits (move/resize) for snappy multi-client sync.
+    // Server-side updateAssets() action emits the authoritative snapshot via io.
+    socket.on('stage:asset-move', (data: { id: string; x: number; y: number; width: number; height: number }) => {
+      socket.broadcast.emit('stage:asset-move', data);
+    });
+
+    // Same idea for text-label drag/resize.
+    socket.on('stage:text-move', (data: { id: string; x: number; y: number; width: number; height: number }) => {
+      socket.broadcast.emit('stage:text-move', data);
     });
   });
 

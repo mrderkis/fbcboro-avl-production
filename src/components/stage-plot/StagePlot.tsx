@@ -1,8 +1,9 @@
 import { readFile, readdir, stat } from 'fs/promises';
 import path from 'path';
-import type { DataPool } from '@/lib/pco';
+import type { DataPool, PcoPlanItem } from '@/lib/pco';
+import { fetchPlanItems } from '@/lib/pco';
 import { readSettings } from '@/lib/settings';
-import { readStagePositions } from '@/lib/stage-positions';
+import { readStagePositions, listStageObjects } from '@/lib/stage-positions';
 import { StagePlotCanvas, type StageMember } from './StagePlotCanvas';
 
 // ─── Paths ────────────────────────────────────────────────────────────────────
@@ -59,13 +60,17 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
     ipChannelToRf[`${ip}:2`] = `RF${base + 1}`;
   });
 
-  // ── Read stage-positions.json ────────────────────────────────────────────────
-  const initialStagePositions = await readStagePositions();
+  // ── Read stage-positions.json + available stage-object palette ──────────────
+  const [initialStagePositions, stageObjectChoices] = await Promise.all([
+    readStagePositions(),
+    listStageObjects(),
+  ]);
 
   // ── Read data-pool.json (written by syncPCOToDataPool in pco.ts) ────────────
   let members: StageMember[] = [];
   let planTitle = '';
   let planDate  = '';
+  let planId: string | null = null;
 
   try {
     const raw    = await readFile(DATA_POOL_PATH, 'utf-8');
@@ -76,6 +81,7 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
       (Array.isArray(parsed.band)      && parsed.band.length      > 0);
 
     if (hasData) {
+      planId    = parsed.planId    ?? null;
       planTitle = parsed.planTitle ?? '';
       planDate  = parsed.planDate  ?? '';
 
@@ -94,6 +100,19 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
     }
   } catch {
     // data-pool.json missing, malformed, or empty ({}) — show the waiting state.
+  }
+
+  // ── Plan items (only fetched on the admin /stage-plot view; kiosks skip it) ──
+  let planItems: PcoPlanItem[] = [];
+  if (!fullscreen && planId) {
+    try {
+      planItems = await fetchPlanItems(planId);
+      console.log(`[StagePlot] Fetched ${planItems.length} plan item(s) for plan ${planId}`);
+    } catch (err) {
+      console.error('[StagePlot] fetchPlanItems failed:', err instanceof Error ? err.message : err);
+    }
+  } else if (!fullscreen) {
+    console.warn('[StagePlot] No planId in data-pool.json — picker disabled');
   }
 
   // ── Fallback: PCO sync hasn't run yet, or no vocalists have RF assignments ──
@@ -155,6 +174,8 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
       photoMap={photoMap}
       backgroundIsStream={backgroundIsStream}
       backgroundRotateDeg={backgroundRotateDeg}
+      planItems={planItems}
+      stageObjectChoices={stageObjectChoices}
     />
   );
 }

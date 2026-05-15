@@ -420,6 +420,14 @@ export interface PcoPlanItem {
   id: string;
   title: string;
   sequence: number;
+  /** PCO item_type — 'song', 'header', 'item', or 'media'. */
+  itemType: 'song' | 'header' | 'item' | 'media';
+  /**
+   * Title of the most recent 'header' item preceding this one in the plan,
+   * or null for items that appear before any header. Used to group the
+   * scene picker by section ("Pre-Service", "Worship", "Choir Song", etc).
+   */
+  header: string | null;
 }
 
 interface PcoPlanItemAttributes {
@@ -440,22 +448,48 @@ interface PcoPlanItemsResponse {
   links?: { next?: string | null };
 }
 
+// In-process TTL cache for plan items. The scheduled PCO sync calls this every
+// interval (via checkSceneAutoAdvance), which keeps the cache warm — so the
+// /stage-plot page render hits cache instead of doing a fresh HTTP roundtrip
+// to PCO on every navigation.
+const PLAN_ITEMS_TTL_MS = 5 * 60 * 1000;
+const planItemsCache    = new Map<string, { items: PcoPlanItem[]; ts: number }>();
+
 /**
  * Fetch all ordered items for a plan — used by the scene auto-advance logic
  * to log available items and to prime the UI scene-picker.
  */
 export async function fetchPlanItems(planId: string): Promise<PcoPlanItem[]> {
+  const cached = planItemsCache.get(planId);
+  if (cached && Date.now() - cached.ts < PLAN_ITEMS_TTL_MS) {
+    return cached.items;
+  }
+
   const items: PcoPlanItem[] = [];
   let nextEndpoint: string | null =
     `/plans/${planId}/items?order=sequence&per_page=100`;
 
+  let currentHeader: string | null = null;
+
   while (nextEndpoint) {
     const resp: PcoPlanItemsResponse = await pcoFetch<PcoPlanItemsResponse>(nextEndpoint);
     for (const item of resp.data) {
+      const rawType = (item.attributes.item_type ?? 'item').toLowerCase();
+      const itemType: PcoPlanItem['itemType'] =
+        rawType === 'song'   ? 'song'
+        : rawType === 'header' ? 'header'
+        : rawType === 'media'  ? 'media'
+        : 'item';
+
+      const title = item.attributes.title ?? '';
+      if (itemType === 'header') currentHeader = title;
+
       items.push({
         id:       item.id,
-        title:    item.attributes.title    ?? '',
+        title,
         sequence: item.attributes.sequence ?? 0,
+        itemType,
+        header:   itemType === 'header' ? null : currentHeader,
       });
     }
     nextEndpoint = resp.links?.next
@@ -463,5 +497,6 @@ export async function fetchPlanItems(planId: string): Promise<PcoPlanItem[]> {
       : null;
   }
 
+  planItemsCache.set(planId, { items, ts: Date.now() });
   return items;
 }
