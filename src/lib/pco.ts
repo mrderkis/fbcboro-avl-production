@@ -1,5 +1,9 @@
 import { writeFile } from 'fs/promises';
 import path from 'path';
+import * as pcoSync from './pcoSyncService';
+import * as pcoLogger from './pcoApiLogger';
+import { withPcoSlot } from './pcoConcurrency';
+import { assertPcoAllowed, shouldSuppressPco } from './pcoBlackout';
 
 // ─── PCO API Response Types ───────────────────────────────────────────────────
 
@@ -147,18 +151,23 @@ async function getCredentials(): Promise<string> {
 // Handles: 429 rate limit (20 req/min), ENOTFOUND, UND_ERR_CONNECT_TIMEOUT
 
 export async function pcoFetch<T>(endpoint: string, attempt = 0): Promise<T> {
+  // Backstop: suppress any call during the Sunday quiet window (unless manual).
+  assertPcoAllowed();
   const credentials = await getCredentials();
   const url = endpoint.startsWith('http') ? endpoint : `${PCO_BASE}${endpoint}`;
+  // Telemetry — counts only the initial attempt, not retries, so the sheet
+  // reflects logical PCO operations rather than retry storms.
+  if (attempt === 0) pcoLogger.recordCall(endpoint);
 
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await withPcoSlot(() => fetch(url, {
       headers: {
         Authorization: `Basic ${credentials}`,
         'Content-Type': 'application/json',
       },
       cache: 'no-store',
-    });
+    }));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isNetworkError =
@@ -172,28 +181,36 @@ export async function pcoFetch<T>(endpoint: string, attempt = 0): Promise<T> {
       await sleep(delay);
       return pcoFetch<T>(endpoint, attempt + 1);
     }
+    pcoLogger.recordError(`network: ${msg.slice(0, 120)}`);
     throw err;
   }
 
   // Rate limited — PCO allows 20 requests/minute
   if (response.status === 429) {
+    const retryAfter = response.headers.get('Retry-After');
+    const retryAfterSec = retryAfter
+      ? parseInt(retryAfter, 10)
+      : Math.min(3 * 2 ** attempt, 60);
+    pcoLogger.record429(retryAfterSec);
     if (attempt >= MAX_RETRIES) {
+      pcoLogger.recordError('429 retries exhausted');
       throw new Error('PCO rate limit exceeded after max retries');
     }
-    const retryAfter = response.headers.get('Retry-After');
-    const delay = retryAfter
-      ? parseInt(retryAfter, 10) * 1000
-      : Math.min(3_000 * 2 ** attempt, 60_000);
-    await sleep(delay);
+    await sleep(retryAfterSec * 1000);
     return pcoFetch<T>(endpoint, attempt + 1);
   }
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
+    pcoLogger.recordError(`${response.status} ${normalizeEndpointForError(endpoint)}`);
     throw new Error(`PCO API ${response.status} on ${url}: ${body}`);
   }
 
   return response.json() as Promise<T>;
+}
+
+function normalizeEndpointForError(ep: string): string {
+  return (ep.split('?')[0] ?? '').replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 60);
 }
 
 // ─── RF Assignment Extraction ─────────────────────────────────────────────────
@@ -233,13 +250,14 @@ async function buildDataPool(): Promise<DataPool> {
   const planTitle = plan.attributes.title ?? plan.attributes.series_title ?? 'Untitled';
   const planDate = plan.attributes.sort_date ?? plan.attributes.dates ?? '';
 
-  // Step 2: Paginate through all non-declined team members, include team + person for nicknames
+  // Step 2: Paginate through all non-declined team members. We drop the
+  // `?include=person` parameter — nicknames are now served from
+  // pcoSyncService's local cache (seeded once + kept live via webhooks).
   const allMembers: PcoTeamMemberResource[] = [];
   const teamNames = new Map<string, string>();
-  const personNicknames = new Map<string, string>();
 
   let nextEndpoint: string | null =
-    `/plans/${planId}/team_members?include=team,person&filter=not_declined&per_page=100`;
+    `/plans/${planId}/team_members?include=team&filter=not_declined&per_page=100`;
 
   while (nextEndpoint) {
     const resp: PcoTeamMembersResponse = await pcoFetch<PcoTeamMembersResponse>(nextEndpoint);
@@ -247,9 +265,6 @@ async function buildDataPool(): Promise<DataPool> {
     for (const item of resp.included) {
       if (item.type === 'Team') {
         teamNames.set(item.id, (item as PcoTeamResource).attributes.name);
-      } else if (item.type === 'Person') {
-        const p = item as PcoPersonResource;
-        if (p.attributes.nickname) personNicknames.set(p.id, p.attributes.nickname);
       }
     }
 
@@ -285,7 +300,7 @@ async function buildDataPool(): Promise<DataPool> {
     const mapped: DataPoolMember = {
       id: member.id,
       name: member.attributes.name,
-      nickname: personId ? (personNicknames.get(personId) ?? undefined) : undefined,
+      nickname: pcoSync.getPersonById(personId)?.nickname ?? undefined,
       team,
       position: member.attributes.team_position_name ?? '',
       micAssignment,
@@ -461,6 +476,11 @@ const planItemsCache    = new Map<string, { items: PcoPlanItem[]; ts: number }>(
  */
 export async function fetchPlanItems(planId: string): Promise<PcoPlanItem[]> {
   const cached = planItemsCache.get(planId);
+  // During the Sunday quiet window serve whatever we last had (or nothing)
+  // rather than calling PCO. Manual syncs are not gated here.
+  if (shouldSuppressPco()) {
+    return cached?.items ?? [];
+  }
   if (cached && Date.now() - cached.ts < PLAN_ITEMS_TTL_MS) {
     return cached.items;
   }

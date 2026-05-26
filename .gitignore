@@ -41,5 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 # Production Hub Data & Secrets
+/secrets/
 
 !.gitkeep

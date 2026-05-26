@@ -1,11 +1,11 @@
 {
-  "planId": "88347589",
+  "planId": "88347591",
   "planTitle": "- Dr. John",
-  "planDate": "2026-05-17T08:15:00Z",
-  "lastSynced": "2026-05-15T18:19:23.333Z",
+  "planDate": "2026-05-31T08:15:00Z",
+  "lastSynced": "2026-05-26T14:46:23.948Z",
   "vocalists": [
     {
-      "id": "1293809451",
+      "id": "1293809416",
       "name": "Jeff Brazell",
       "nickname": "JEFF",
       "team": "Vocalists",
@@ -14,103 +14,42 @@
       "status": "C"
     },
     {
-      "id": "1304700262",
-      "name": "Laura Herman",
-      "nickname": "LAURA H",
-      "team": "Vocalists",
-      "position": "RF10 - 8:15 BGV - ALTO",
-      "micAssignment": "RF10",
-      "status": "C"
-    },
-    {
-      "id": "1304700925",
-      "name": "Bill Crawford",
-      "nickname": "BILL C",
-      "team": "Vocalists",
-      "position": "RF11 - 8:15 BGV - TENOR/BASS",
-      "micAssignment": "RF11",
-      "status": "C"
-    },
-    {
-      "id": "1304697480",
-      "name": "Caitlin Sammons",
+      "id": "1307030954",
+      "name": "Hannah Bowers",
       "team": "Vocalists",
       "position": "RF2 - FRONTLINE",
       "micAssignment": "RF2",
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1304697704",
-      "name": "Hannah Bowers",
+      "id": "1307031070",
+      "name": "Harley McCumber",
       "team": "Vocalists",
       "position": "RF3 - FRONTLINE",
       "micAssignment": "RF3",
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1304698150",
-      "name": "Ray Braddy",
+      "id": "1307031249",
+      "name": "Jordan Mathis",
+      "nickname": "JORDAN",
       "team": "Vocalists",
       "position": "RF4 - FRONTLINE",
       "micAssignment": "RF4",
-      "status": "C"
-    },
-    {
-      "id": "1304698707",
-      "name": "Melanie Braddy",
-      "nickname": "MEL",
-      "team": "Vocalists",
-      "position": "RF5 - BGV - SOPRANO",
-      "micAssignment": "RF5",
-      "status": "C"
-    },
-    {
-      "id": "1304699251",
-      "name": "Amber Sapp",
-      "nickname": "AMBER S",
-      "team": "Vocalists",
-      "position": "RF6 - BGV - ALTO",
-      "micAssignment": "RF6",
-      "status": "C"
-    },
-    {
-      "id": "1307029419",
-      "name": "Alan Tyson",
-      "nickname": "ALAN T",
-      "team": "Vocalists",
-      "position": "RF7 - BGV - TENOR",
-      "micAssignment": "RF7",
-      "status": "C"
-    },
-    {
-      "id": "1306963874",
-      "name": "Allen Hackle",
-      "nickname": "ALLEN",
-      "team": "Vocalists",
-      "position": "RF8 - BGV - BASS",
-      "micAssignment": "RF8",
-      "status": "C"
-    },
-    {
-      "id": "1304700120",
-      "name": "Malinda Maness",
-      "team": "Vocalists",
-      "position": "RF9 - 8:15 BGV - SOPRANO",
-      "micAssignment": "RF9",
       "status": "C"
     }
   ],
   "band": [
     {
-      "id": "1304709334",
-      "name": "Frank Fortune",
+      "id": "1307031628",
+      "name": "Harley McCumber",
       "team": "Band",
       "position": "Acoustic",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1304701936",
+      "id": "1304721370",
       "name": "Paul Reaves",
       "team": "Band",
       "position": "Bass Guitar",
@@ -118,15 +57,23 @@
       "status": "C"
     },
     {
-      "id": "1295066990",
-      "name": "Payton Miller",
+      "id": "1295067457",
+      "name": "Aaron Newton",
       "team": "Band",
       "position": "Drums",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1304702350",
+      "id": "1307031922",
+      "name": "Frank Fortune",
+      "team": "Band",
+      "position": "EG1",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1304721429",
       "name": "Riley Loyd",
       "team": "Band",
       "position": "EG2",
@@ -134,32 +81,50 @@
       "status": "C"
     },
     {
-      "id": "1304709043",
+      "id": "1304721511",
       "name": "Reese Hancock",
+      "team": "Band",
+      "position": "Keys",
+      "micAssignment": null,
+      "status": "U"
+    },
+    {
+      "id": "1304721244",
+      "name": "Karla Rocker",
       "team": "Band",
       "position": "Piano",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     }
   ],
   "songAssignments": [
     {
-      "song": "Glorious Day (Passion Band)",
-      "leader": "Jeff",
-      "role": "Lead"
-    },
-    {
-      "song": "What He's Done",
-      "leader": "Caitlin",
-      "role": "Lead"
-    },
-    {
-      "song": "Hymn Of Heaven",
+      "song": "Tabernacle",
       "leader": "Hannah",
       "role": "Lead"
     },
     {
-      "song": "Trust and Obey",
+      "song": "Bless God",
+      "leader": "Jeff",
+      "role": "Lead"
+    },
+    {
+      "song": "Is He Worthy",
+      "leader": "Harley",
+      "role": "Lead"
+    },
+    {
+      "song": "Come Thou Fount Come Thou King",
+      "leader": "Jeff",
+      "role": "Lead"
+    },
+    {
+      "song": "What A Beautiful Name",
+      "leader": "Jordan",
+      "role": "Lead"
+    },
+    {
+      "song": "Grace Greater Than Our Sin",
       "leader": "Jeff",
       "role": "Lead"
     }

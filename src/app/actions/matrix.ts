@@ -2,6 +2,9 @@
 
 import { promises as fs } from 'fs';
 import path from 'path';
+import * as pcoLogger from '@/lib/pcoApiLogger';
+import { withPcoSlot } from '@/lib/pcoConcurrency';
+import { assertPcoAllowed, shouldSuppressPco } from '@/lib/pcoBlackout';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -176,13 +179,20 @@ async function pcoFetch(
   options: RequestInit = {},
   retries = 3
 ): Promise<Response> {
+  // Only log the original entry (3 retries means first call); avoid double-counting on retry.
+  assertPcoAllowed();
+  if (retries === 3) pcoLogger.recordCall(url);
   try {
-    const res = await fetch(url, options);
+    const res = await withPcoSlot(() => fetch(url, options));
     if (res.status === 429 && retries > 0) {
       const retryAfter = res.headers.get('Retry-After');
       const wait = retryAfter ? parseInt(retryAfter, 10) : 20;
+      pcoLogger.record429(wait);
       await new Promise((r) => setTimeout(r, wait * 1000));
       return pcoFetch(url, options, retries - 1);
+    }
+    if (!res.ok && res.status !== 429) {
+      pcoLogger.recordError(`${res.status} ${url.replace(/\?.*$/, '').slice(-60)}`);
     }
     return res;
   } catch (err) {
@@ -191,6 +201,7 @@ async function pcoFetch(
       await new Promise((r) => setTimeout(r, backoff));
       return pcoFetch(url, options, retries - 1);
     }
+    pcoLogger.recordError(`network: ${(err instanceof Error ? err.message : String(err)).slice(0, 120)}`);
     throw err;
   }
 }
@@ -321,7 +332,7 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
   for (const plan of validPlans) {
     const planId = plan.id;
     const teamRes = await pcoFetch(
-      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/team_members?include=team,person&per_page=100`,
+      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/team_members?include=team&per_page=100`,
       { headers }
     );
     const itemsRes = await pcoFetch(
@@ -552,6 +563,9 @@ export async function fetchMatrixPlans(count: number): Promise<DashboardPlan[]> 
   const expiresAt = cache.expiresAt.get(count) ?? 0;
   if (cached && now < expiresAt) return cached;
 
+  // Sunday quiet window — serve stale cache (or empty), never call PCO.
+  if (shouldSuppressPco()) return cached ?? [];
+
   const existing = cache.lock.get(count);
   if (existing) return existing;
 
@@ -577,6 +591,9 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
 
   if (cache.specialData && now < cache.specialExpiresAt) return cache.specialData;
   if (cache.specialLock) return cache.specialLock;
+
+  // Sunday quiet window — serve stale cache (or empty), never call PCO.
+  if (shouldSuppressPco()) return cache.specialData ?? [];
 
   const appId = process.env.PCO_APP_ID;
   const secret = process.env.PCO_SECRET;

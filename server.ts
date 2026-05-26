@@ -15,6 +15,10 @@ import next from 'next';
 import { Server as SocketServer } from 'socket.io';
 import { receiverManager } from './src/lib/ssc';
 import { syncPCOToDataPool, fetchPlanItems } from './src/lib/pco';
+import * as pcoSync from './src/lib/pcoSyncService';
+import { runScheduledSyncIfDue } from './src/lib/googleSheetSync';
+import { startPcoLogger }        from './src/lib/pcoApiLogger';
+import { isPcoBlackout }         from './src/lib/pcoBlackout';
 import { setIo } from './src/lib/io-singleton';
 import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
 import { readSettings, buildChannelMap } from './src/lib/settings';
@@ -87,6 +91,10 @@ async function checkSceneAutoAdvance(
 }
 
 function runPcoSync(io: IOServer, label: string): void {
+  if (isPcoBlackout()) {
+    console.log(`[PCO] ${label} sync skipped — Sunday quiet window (6:30 AM–12:35 PM)`);
+    return;
+  }
   syncPCOToDataPool()
     .then(data => {
       console.log(`[PCO] ${label} sync complete`);
@@ -121,6 +129,12 @@ app.prepare().then(async () => {
 
   // Expose io to server actions (setActiveScene, etc.)
   setIo(io);
+
+  // Kick off the PCO People cache load/seed. Fire-and-forget so we don't
+  // block the HTTP server boot — lookups fall back to undefined until ready.
+  pcoSync.initialize().catch((err: unknown) => {
+    console.error('[pcoSync] init failed:', err instanceof Error ? err.message : err);
+  });
 
   // Send current hardware snapshot to a client the moment it connects
   // so they see real state immediately instead of waiting for the next UDP tick.
@@ -184,9 +198,22 @@ app.prepare().then(async () => {
     console.warn('[SSC] RECEIVER_IPS not set — hardware monitoring disabled.');
   }
 
+  // ── PCO API telemetry → "PCO" tab of the shared Google Sheet ──
+  startPcoLogger();
+
   // ── PCO auto-sync: immediate on startup, then every 5 minutes ──
   runPcoSync(io, 'startup');
   setInterval(() => runPcoSync(io, 'scheduled'), PCO_SYNC_INTERVAL_MS);
+
+  // ── Google Sheet sync: check every minute, fire on the hour if in window.
+  //    Window: Mon–Sat 05:00–22:00; Sun 04:00–14:00 (handled in googleSheetSync).
+  setInterval(() => {
+    runScheduledSyncIfDue().then((r) => {
+      if (r) console.log(`[gsheet] hourly sync: wrote ${r.rowsWritten}, cleared ${r.rowsCleared}`);
+    }).catch((err: unknown) => {
+      console.error('[gsheet] hourly sync failed:', err instanceof Error ? err.message : err);
+    });
+  }, 60_000);
 
   // ── Graceful shutdown ──
   const shutdown = () => {

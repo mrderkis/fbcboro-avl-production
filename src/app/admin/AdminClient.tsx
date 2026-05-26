@@ -3,6 +3,7 @@
 import { useState, useEffect, useTransition, useCallback } from 'react';
 import Link from 'next/link';
 import { syncAction } from '@/app/actions/pco';
+import { syncGoogleSheetAction } from '@/app/actions/googleSheet';
 import {
   savePcoSettingsAction,
   saveReceiversAction,
@@ -70,6 +71,7 @@ export function AdminClient({ initial, lastSynced }: Props) {
   const [serviceTypeId,  setServiceTypeId]  = useState(initial.serviceTypeId);
   const [pcoSaving,      startPcoSave]      = useTransition();
   const [syncing,        startSync]         = useTransition();
+  const [sheetSyncing,   startSheetSync]    = useTransition();
 
   const handleSavePco = useCallback(() => {
     startPcoSave(async () => {
@@ -82,6 +84,16 @@ export function AdminClient({ initial, lastSynced }: Props) {
     startSync(async () => {
       const r = await syncAction();
       push(r.success ? 'PCO sync complete.' : (r.error ?? 'Sync failed'), r.success);
+    });
+  }, []);
+
+  const handleSyncSheet = useCallback(() => {
+    startSheetSync(async () => {
+      const r = await syncGoogleSheetAction();
+      push(
+        r.success ? (r.message ?? 'Sheet synced.') : (r.error ?? 'Sheet sync failed'),
+        r.success,
+      );
     });
   }, []);
 
@@ -243,9 +255,10 @@ export function AdminClient({ initial, lastSynced }: Props) {
                 className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500 font-mono"
               />
             </label>
-            <div className="flex gap-3 pt-1">
+            <div className="flex flex-wrap gap-3 pt-1">
               {btn(pcoSaving ? 'Saving…' : 'Save PCO Settings', handleSavePco, pcoSaving)}
               {btn(syncing ? 'Syncing…' : 'Manual Sync →', handleSync, syncing, 'ghost')}
+              {btn(sheetSyncing ? 'Syncing Sheet…' : 'Sync Google Sheet →', handleSyncSheet, sheetSyncing, 'ghost')}
             </div>
           </div>
         </Section>
