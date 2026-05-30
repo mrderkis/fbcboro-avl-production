@@ -28,21 +28,35 @@ function leaderMatchesCard(leader: string, cardName: string, hwName: string, nic
 }
 
 // ─── Canvas / Card constants ───────────────────────────────────────────────────
+// Card width and width-derived pixel sizes come from /src/config/monitorLayout.ts.
+// Tweak `cardWidthPx` there to resize. Card height is fixed.
+
+import { monitorLayout, px } from '@/config/monitorLayout';
 
 const CANVAS_W      = 1920;
 const CANVAS_H      = 1080;
-const CARD_W        = 235;
+const CARD_W        = monitorLayout.cardWidthPx;
 const CARD_H        = 1075;
-const CARD_X_OFFSETS = [0, 240, 480, 720, 960, 1200, 1440, 1680];
 
-// SVG ring geometry — fits inside 235px card with 14px side padding
-const RING_SIZE = 210; // SVG viewport
-const RING_CX   = 105;
-const RING_CY   = 105;
-const BATT_R    = 94;
-const RSQI_R    = 76;
-const BATT_C    = 2 * Math.PI * BATT_R; // ≈ 590.7
-const RSQI_C    = 2 * Math.PI * RSQI_R; // ≈ 477.5
+// Cards anchor at the left edge of the canvas (RF1 at x = 0) with a fixed
+// 5-px gap between them — matching the original design. As `cardWidthPx`
+// shrinks, the row shrinks on the *right* and leaves blank canvas there for
+// future Planning Center info / extra UI.
+const CARD_GAP    = 5;
+const CARD_STRIDE = CARD_W + CARD_GAP;
+function computeCardOffsets(n: number): number[] {
+  return Array.from({ length: n }, (_, i) => i * CARD_STRIDE);
+}
+
+// SVG ring geometry — scaled in proportion to the card width so the
+// ring keeps the same visual footprint inside whatever card size is set.
+const RING_SIZE = px(210); // SVG viewport (square — scales uniformly)
+const RING_CX   = RING_SIZE / 2;
+const RING_CY   = RING_SIZE / 2;
+const BATT_R    = Math.round(RING_SIZE * (94 / 210));
+const RSQI_R    = Math.round(RING_SIZE * (76 / 210));
+const BATT_C    = 2 * Math.PI * BATT_R;
+const RSQI_C    = 2 * Math.PI * RSQI_R;
 
 const SPARKLINE_MAX = 60;
 const SILHOUETTE    = '/images/silhouette.png';
@@ -95,7 +109,20 @@ interface Props {
   bgImage: string;
   photoMap: Record<string, string[]>;
   songAssignments: SongAssignment[];
+  /**
+   * Optional info panel rendered to the right of the last card on the canvas.
+   * Sized to fill the remaining width up to the canvas edge. Auto-hides when
+   * the leftover space falls below RIGHT_PANEL_MIN_WIDTH (so the cards aren't
+   * crowded). Pass any client/server React node — its own height matches the
+   * full card height.
+   */
+  rightPanel?: React.ReactNode;
 }
+
+/** Minimum width (stage-space px) for the right info panel to render. */
+const RIGHT_PANEL_MIN_WIDTH = 200;
+/** Gap between the last card and the right panel. */
+const RIGHT_PANEL_GAP = 8;
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -159,6 +186,8 @@ function Sparkline({ history, width, height }: { history: number[]; width: numbe
 interface HUDCardProps {
   card: CardState;
   xIndex: number;
+  /** Pre-computed left offset (stage-space px) — replaces the static lookup. */
+  xPos: number;
   af: number;
   lifetime: number | null;
   signalHistory: number[];
@@ -171,7 +200,7 @@ interface HUDCardProps {
 }
 
 const HUDMonitorCard = memo(function HUDMonitorCard({
-  card, xIndex, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap, songAssignments,
+  card, xIndex, xPos, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap, songAssignments,
 }: HUDCardProps) {
   const matchedSongs = songAssignments.filter(sa => leaderMatchesCard(sa.leader, card.name, card.hardwareName, card.nickname));
   const offline    = !card.txConnected;
@@ -217,7 +246,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
     <div
       style={{
         position:             'absolute',
-        left:                  CARD_X_OFFSETS[xIndex],
+        left:                  xPos,
         bottom:                0,
         width:                 CARD_W,
         height:                CARD_H,
@@ -241,7 +270,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
       {/* ── TOP DATA SECTION ── */}
       <div style={{
         flexShrink:  0,
-        padding:    '14px 14px 10px',
+        padding:    `14px ${px(14)}px 10px`,
         background: 'rgba(0,0,0,0.35)',
       }}>
         {/* RF key + battery % */}
@@ -340,7 +369,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
                 overflow:      'hidden',
                 textOverflow:  'ellipsis',
                 whiteSpace:    'nowrap',
-                maxWidth:       156,
+                maxWidth:       px(156),
               }}>
                 {displayName}
               </div>
@@ -375,7 +404,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 
         {/* RSQI 60-second sparkline */}
         <div style={{ marginTop: 8, padding: '0 2px' }}>
-          <Sparkline history={signalHistory} width={207} height={36} />
+          <Sparkline history={signalHistory} width={px(207)} height={36} />
         </div>
 
       </div>
@@ -647,7 +676,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 
 // ─── Main client component ─────────────────────────────────────────────────────
 
-export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap, songAssignments }: Props) {
+export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap, songAssignments, rightPanel }: Props) {
   const [cards,        setCards]        = useState<CardState[]>(initialCards);
   const [songs,        setSongs]        = useState<SongAssignment[]>(songAssignments);
   const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
@@ -765,11 +794,14 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
             zIndex:         0,
           }} />
 
-          {cards.map((card, index) => (
-            <HUDMonitorCard
-              key={card.rfKey}
-              card={card}
-              xIndex={index}
+          {(() => {
+            const offsets = computeCardOffsets(cards.length);
+            return cards.map((card, index) => (
+              <HUDMonitorCard
+                key={card.rfKey}
+                card={card}
+                xIndex={index}
+                xPos={offsets[index] ?? 0}
               af={afByRf[card.rfKey] ?? 0}
               lifetime={lifetimeByRf[card.rfKey] ?? null}
               signalHistory={sparklines[card.rfKey] ?? []}
@@ -779,8 +811,31 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
               frequency={card.frequency}
               photoMap={photoMap}
               songAssignments={songs}
-            />
-          ))}
+              />
+            ));
+          })()}
+
+          {/* Right-side info panel — fills the space to the right of the last
+              card and auto-hides if there's not enough room. */}
+          {rightPanel && (() => {
+            const lastCardRight = cards.length > 0
+              ? cards.length * CARD_STRIDE - CARD_GAP
+              : 0;
+            const panelLeft  = lastCardRight + RIGHT_PANEL_GAP;
+            const panelWidth = CANVAS_W - panelLeft - RIGHT_PANEL_GAP;
+            if (panelWidth < RIGHT_PANEL_MIN_WIDTH) return null;
+            return (
+              <div style={{
+                position: 'absolute',
+                left:      panelLeft,
+                bottom:    0,
+                width:     panelWidth,
+                height:    CARD_H,
+              }}>
+                {rightPanel}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </>

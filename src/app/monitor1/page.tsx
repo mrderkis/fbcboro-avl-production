@@ -6,6 +6,7 @@ import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
+import { monitorLayout, resolveSlot } from '@/config/monitorLayout';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
@@ -85,7 +86,15 @@ export default async function Monitor1Page() {
     };
   });
 
-  const monitor1Cards = allCards.filter(c => settings.monitor1RfKeys.includes(c.rfKey));
+  // Build cards in the exact order specified by monitor1Slots in the config.
+  // Each slot resolves to an rfKey via the channel map; missing receivers and
+  // blank slots ('') drop out of the row.
+  const receiverIps  = settings.receivers.map(r => r.ip);
+  const cardByRfKey  = new Map(allCards.map(c => [c.rfKey, c]));
+  const monitor1Cards = monitorLayout.monitor1Slots
+    .map(slot => resolveSlot(slot, receiverIps, ipChannelToRf))
+    .map(rfKey => (rfKey ? cardByRfKey.get(rfKey) : undefined))
+    .filter((c): c is CardState => c !== undefined);
 
   return (
     <MonitorDisplayClient

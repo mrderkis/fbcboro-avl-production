@@ -1,8 +1,8 @@
 {
   "planId": "88347591",
-  "planTitle": "- Dr. John",
+  "planTitle": "Judgment vs. Judgmentalism - Dr. John",
   "planDate": "2026-05-31T08:15:00Z",
-  "lastSynced": "2026-05-26T14:46:23.948Z",
+  "lastSynced": "2026-05-30T14:07:18.460Z",
   "vocalists": [
     {
       "id": "1293809416",
@@ -14,12 +14,29 @@
       "status": "C"
     },
     {
+      "id": "1313332609",
+      "name": "Mariah Voiselle",
+      "team": "Vocalists",
+      "position": "RF10 - 8:15 BGV - ALTO",
+      "micAssignment": "RF10",
+      "status": "C"
+    },
+    {
+      "id": "1313332920",
+      "name": "Bo Fennell",
+      "nickname": "BO",
+      "team": "Vocalists",
+      "position": "RF11 - 8:15 BGV - TENOR/BASS",
+      "micAssignment": "RF11",
+      "status": "C"
+    },
+    {
       "id": "1307030954",
       "name": "Hannah Bowers",
       "team": "Vocalists",
       "position": "RF2 - FRONTLINE",
       "micAssignment": "RF2",
-      "status": "U"
+      "status": "C"
     },
     {
       "id": "1307031070",
@@ -27,7 +44,7 @@
       "team": "Vocalists",
       "position": "RF3 - FRONTLINE",
       "micAssignment": "RF3",
-      "status": "U"
+      "status": "C"
     },
     {
       "id": "1307031249",
@@ -36,6 +53,51 @@
       "team": "Vocalists",
       "position": "RF4 - FRONTLINE",
       "micAssignment": "RF4",
+      "status": "C"
+    },
+    {
+      "id": "1313893781",
+      "name": "Mandy Fortune",
+      "nickname": "MANDY",
+      "team": "Vocalists",
+      "position": "RF5 - BGV - SOPRANO",
+      "micAssignment": "RF5",
+      "status": "C"
+    },
+    {
+      "id": "1313329222",
+      "name": "Christy Earl",
+      "nickname": "CHRISTY",
+      "team": "Vocalists",
+      "position": "RF6 - BGV - ALTO",
+      "micAssignment": "RF6",
+      "status": "C"
+    },
+    {
+      "id": "1313329551",
+      "name": "Alan Reaves",
+      "nickname": "ALAN R",
+      "team": "Vocalists",
+      "position": "RF7 - BGV - TENOR",
+      "micAssignment": "RF7",
+      "status": "C"
+    },
+    {
+      "id": "1313330389",
+      "name": "Bill Crawford",
+      "nickname": "BILL C",
+      "team": "Vocalists",
+      "position": "RF8 - BGV - BASS",
+      "micAssignment": "RF8",
+      "status": "C"
+    },
+    {
+      "id": "1313332132",
+      "name": "Wendy Hitchcock",
+      "nickname": "WENDY",
+      "team": "Vocalists",
+      "position": "RF9 - 8:15 BGV - SOPRANO",
+      "micAssignment": "RF9",
       "status": "C"
     }
   ],
@@ -46,7 +108,7 @@
       "team": "Band",
       "position": "Acoustic",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     },
     {
       "id": "1304721370",
@@ -86,7 +148,7 @@
       "team": "Band",
       "position": "Keys",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     },
     {
       "id": "1304721244",
@@ -94,7 +156,7 @@
       "team": "Band",
       "position": "Piano",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     }
   ],
   "songAssignments": [
@@ -109,18 +171,13 @@
       "role": "Lead"
     },
     {
-      "song": "Is He Worthy",
-      "leader": "Harley",
-      "role": "Lead"
-    },
-    {
-      "song": "Come Thou Fount Come Thou King",
-      "leader": "Jeff",
-      "role": "Lead"
-    },
-    {
       "song": "What A Beautiful Name",
       "leader": "Jordan",
+      "role": "Lead"
+    },
+    {
+      "song": "Is He Worthy",
+      "leader": "Harley",
       "role": "Lead"
     },
     {

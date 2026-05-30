@@ -15,11 +15,11 @@
           "y": 540
         },
         "RF3 - FRONTLINE": {
-          "x": 540,
+          "x": 1360,
           "y": 540
         },
         "RF4 - FRONTLINE": {
-          "x": 1320,
+          "x": 520,
           "y": 540
         },
         "RF5 - BGV - SOPRANO": {
@@ -43,7 +43,7 @@
           "y": 100
         },
         "Acoustic": {
-          "x": 1580,
+          "x": 1360,
           "y": 500
         },
         "Bass Guitar": {
@@ -1084,6 +1084,86 @@
         },
         "Acoustic": {
           "x": 1580,
+          "y": 500
+        },
+        "Bass Guitar": {
+          "x": 1600,
+          "y": 180
+        },
+        "Drums": {
+          "x": 1760,
+          "y": 20
+        },
+        "EG1": {
+          "x": 200,
+          "y": 620
+        },
+        "EG2": {
+          "x": 320,
+          "y": 480
+        },
+        "Keys": {
+          "x": 1760,
+          "y": 560
+        },
+        "Piano": {
+          "x": 440,
+          "y": 280
+        },
+        "RF10 - 8:15 BGV - ALTO": {
+          "x": 1200,
+          "y": 120
+        },
+        "RF11 - 8:15 BGV - TENOR/BASS": {
+          "x": 660,
+          "y": 120
+        }
+      }
+    },
+    "pco:1201387318": {
+      "id": "pco:1201387318",
+      "label": "Pre-Service Opener",
+      "pcoItemId": "1201387318",
+      "pcoItemName": "Pre-Service Opener",
+      "puckPositions": {
+        "RF1 - FRONTLINE": {
+          "x": 760,
+          "y": 540
+        },
+        "RF2 - FRONTLINE": {
+          "x": 1080,
+          "y": 540
+        },
+        "RF3 - FRONTLINE": {
+          "x": 1360,
+          "y": 540
+        },
+        "RF4 - FRONTLINE": {
+          "x": 520,
+          "y": 460
+        },
+        "RF5 - BGV - SOPRANO": {
+          "x": 920,
+          "y": 340
+        },
+        "RF6 - BGV - ALTO": {
+          "x": 1200,
+          "y": 340
+        },
+        "RF7 - BGV - TENOR": {
+          "x": 640,
+          "y": 340
+        },
+        "RF8 - BGV - BASS": {
+          "x": 1480,
+          "y": 320
+        },
+        "RF9 - 8:15 BGV - SOPRANO": {
+          "x": 920,
+          "y": 100
+        },
+        "Acoustic": {
+          "x": 1360,
           "y": 500
         },
         "Bass Guitar": {

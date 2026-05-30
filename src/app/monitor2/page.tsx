@@ -3,9 +3,12 @@ export const dynamic = 'force-dynamic';
 import { readdir, stat } from 'fs/promises';
 import { readFile } from 'fs/promises';
 import path from 'path';
-import type { DataPool } from '@/lib/pco';
+import type { DataPool, PcoPlanItem } from '@/lib/pco';
+import { fetchPlanItems } from '@/lib/pco';
 import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
+import { PlanOrderPanel } from '@/components/PlanOrderPanel';
+import { monitorLayout, resolveSlot } from '@/config/monitorLayout';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
@@ -83,7 +86,25 @@ export default async function Monitor2Page() {
     };
   });
 
-  const monitor2Cards = allCards.filter(c => settings.monitor2RfKeys.includes(c.rfKey));
+  // Slot-driven layout — see /src/config/monitorLayout.ts for the order list.
+  const receiverIps   = settings.receivers.map(r => r.ip);
+  const cardByRfKey   = new Map(allCards.map(c => [c.rfKey, c]));
+  const monitor2Cards = monitorLayout.monitor2Slots
+    .map(slot => resolveSlot(slot, receiverIps, ipChannelToRf))
+    .map(rfKey => (rfKey ? cardByRfKey.get(rfKey) : undefined))
+    .filter((c): c is CardState => c !== undefined);
+
+  // Plan items for the right-side info panel. fetchPlanItems is cached and
+  // honors the Sunday quiet window — it returns an empty array if PCO is
+  // unreachable, which simply renders an empty panel.
+  let planItems: PcoPlanItem[] = [];
+  if (pool.planId) {
+    try {
+      planItems = await fetchPlanItems(pool.planId);
+    } catch (err) {
+      console.warn('[monitor2] fetchPlanItems failed:', err instanceof Error ? err.message : err);
+    }
+  }
 
   return (
     <MonitorDisplayClient
@@ -92,6 +113,12 @@ export default async function Monitor2Page() {
       bgImage="/background/RIGHT SCREEN.png"
       photoMap={photoMap}
       songAssignments={pool.songAssignments ?? []}
+      rightPanel={
+        <PlanOrderPanel
+          initialPlanItems={planItems}
+          initialSongAssignments={pool.songAssignments ?? []}
+        />
+      }
     />
   );
 }

@@ -20,7 +20,10 @@
       "WebFetch(domain:github.com)",
       "Bash(git add *)",
       "Bash(git commit -m ' *)",
-      "Bash(git -c user.email=thederkis@gmail.com -c user.name=thederkis commit -m ' *)"
+      "Bash(git -c user.email=thederkis@gmail.com -c user.name=thederkis commit -m ' *)",
+      "Bash(git tag *)",
+      "Bash(git -c user.email=\"thederkis@gmail.com\" -c user.name=\"mrderkis\" commit --amend --no-edit --reset-author)",
+      "Bash(git fetch *)"
     ]
   }
 }
