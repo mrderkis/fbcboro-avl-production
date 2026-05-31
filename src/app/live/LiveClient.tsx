@@ -104,16 +104,32 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
   const [editingId, setEditingId] = useState<string | null>(null);
   const savingRef = useRef(false);
 
-  // Live cross-browser sync — apply broadcasts unless we're mid-save (our echo).
+  // Live cross-browser sync. Two paths keep every open window current:
+  //  1. `live:update` broadcasts — fire the instant ANY operator acts, so other
+  //     windows reflect a Next/Skip/End in real time.
+  //  2. `connect` — fires on initial load AND every reconnect (e.g. after a
+  //     server reload or a brief network blip). We pull the freshly-assembled
+  //     plan (backed by the persisted live-runtime.json + PCO cache), so a
+  //     reloaded server or a window that missed a broadcast self-heals to the
+  //     stored state instead of sitting stale.
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
+
+      socket.on('connect', () => {
+        if (savingRef.current) return;
+        void loadLivePlanAction()
+          .then(p => { if (!savingRef.current) setPlan(p); })
+          .catch(() => {});
+      });
+
       socket.on('live:update', (incoming: LivePlan) => {
         if (savingRef.current) return;
         setPlan(incoming);
       });
+
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
