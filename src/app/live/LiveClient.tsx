@@ -681,9 +681,6 @@ function ShowView(p: ViewProps) {
   const over = remaining < 0;
   const pct = allotted > 0 ? Math.min(100, (elapsed / allotted) * 100) : 0;
 
-  const drift = comp.serviceDriftSecs;
-  const driftCls = drift > 0 ? 'text-red-400' : drift < 0 ? 'text-emerald-400' : 'text-zinc-500';
-
   const willEnd = !ended && idx >= 0 && comp.nextCueableIndex < 0;
 
   return (
