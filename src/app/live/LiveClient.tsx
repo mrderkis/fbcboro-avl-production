@@ -104,14 +104,16 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
   const [editingId, setEditingId] = useState<string | null>(null);
   const savingRef = useRef(false);
 
-  // Live cross-browser sync. Two paths keep every open window current:
-  //  1. `live:update` broadcasts — fire the instant ANY operator acts, so other
-  //     windows reflect a Next/Skip/End in real time.
-  //  2. `connect` — fires on initial load AND every reconnect (e.g. after a
-  //     server reload or a brief network blip). We pull the freshly-assembled
-  //     plan (backed by the persisted live-runtime.json + PCO cache), so a
-  //     reloaded server or a window that missed a broadcast self-heals to the
-  //     stored state instead of sitting stale.
+  // Live cross-browser sync. Three paths keep every open window current:
+  //  1. `live:run` deltas — fired the instant ANY operator acts (before any disk
+  //     /PCO work server-side), carrying just the changed run's state. Merged in
+  //     place for true real-time Next/Skip/End across all windows.
+  //  2. `live:update` — a full-plan push (e.g. order-of-service changes). Kept
+  //     for completeness; replaces the whole plan.
+  //  3. `connect` — fires on initial load AND every reconnect (server reload or
+  //     a network blip). Pulls the freshly-assembled plan (persisted
+  //     live-runtime.json + PCO cache) so a reloaded server or a window that
+  //     missed a delta self-heals to the stored state instead of sitting stale.
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
@@ -123,6 +125,26 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
         void loadLivePlanAction()
           .then(p => { if (!savingRef.current) setPlan(p); })
           .catch(() => {});
+      });
+
+      socket.on('live:run', (msg: { serviceId: string; state: RunState }) => {
+        if (savingRef.current) return; // ignore our own echo
+        setPlan(prev => {
+          const t = prev.runs[msg.serviceId];
+          if (!t) return prev;
+          return {
+            ...prev,
+            runs: {
+              ...prev.runs,
+              [msg.serviceId]: {
+                ...t,
+                actualStarts: msg.state.actualStarts,
+                skippedIds: msg.state.skippedIds,
+                endedAtIso: msg.state.endedAtIso,
+              },
+            },
+          };
+        });
       });
 
       socket.on('live:update', (incoming: LivePlan) => {
