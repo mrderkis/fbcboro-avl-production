@@ -2,7 +2,7 @@
   "planId": "88347591",
   "planTitle": "Judgment vs. Judgmentalism - Dr. John",
   "planDate": "2026-05-31T08:15:00Z",
-  "lastSynced": "2026-05-30T14:07:18.460Z",
+  "lastSynced": "2026-05-31T10:25:59.747Z",
   "vocalists": [
     {
       "id": "1293809416",
@@ -185,5 +185,8 @@
       "leader": "Jeff",
       "role": "Lead"
     }
-  ]
+  ],
+  "hardwareNames": {
+    "ACOUSTIC": "HARLEY"
+  }
 }

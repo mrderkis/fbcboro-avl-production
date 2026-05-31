@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { StagePositions, PuckPosition, StageAsset, StageTextLabel, StageObjectChoice } from '@/lib/stage-positions';
 import type { PcoPlanItem } from '@/lib/pco';
+import { DEFAULT_UI_CONFIG, type StageUiConfig, type PeopleUiConfig, type UiConfig } from '@/config/uiDefaults';
 import {
   saveScene,
   migrateDefaultScene,
@@ -151,6 +152,10 @@ interface Props {
   backgroundRotateDeg?: number;
   planItems?: PcoPlanItem[];
   stageObjectChoices?: StageObjectChoice[];
+  /** Initial stage sizing config (server-rendered); updated live via socket. */
+  stageConfig?: StageUiConfig;
+  /** Initial people-photo config (server-rendered); updated live via socket. */
+  peopleConfig?: PeopleUiConfig;
 }
 
 // ─── Pure helpers ──────────────────────────────────────────────────────────────
@@ -270,9 +275,23 @@ export function StagePlotCanvas({
   backgroundRotateDeg = 0,
   planItems = [],
   stageObjectChoices = [],
+  stageConfig = DEFAULT_UI_CONFIG.stage,
+  peopleConfig = DEFAULT_UI_CONFIG.people,
 }: Props) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+
+  // Live-editable UI config. Seeded from server props; the socket `config:update`
+  // listener below is the live-update path (the page is force-dynamic, so a fresh
+  // navigation always remounts with current values).
+  const [stageCfg,  setStageCfg]  = useState<StageUiConfig>(stageConfig);
+  const [peopleCfg, setPeopleCfg] = useState<PeopleUiConfig>(peopleConfig);
+  // Resolved size multiplier for a puck: per-card override → global default.
+  const cardScaleFor = useCallback(
+    (rfKey: string | null): number =>
+      (rfKey ? stageCfg.cardOverrides[rfKey]?.scale : undefined) ?? stageCfg.cardScale,
+    [stageCfg],
+  );
 
   const [scale,           setScale]           = useState(1);
   const [reversed,        setReversed]        = useState(initialReversed);
@@ -350,6 +369,12 @@ export function StagePlotCanvas({
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
       socketRef.current = socket;
+
+      // Live config edits from the /config page — update the stage instantly.
+      socket.on('config:update', (cfg: UiConfig) => {
+        if (cfg?.stage)  setStageCfg(cfg.stage);
+        if (cfg?.people) setPeopleCfg(cfg.people);
+      });
 
       socket.on('ssc:update', (u: SscUpdate) => {
         const rfKey = ipChannelToRfRef.current[`${u.receiverIp}:${u.channel}`];
@@ -918,7 +943,7 @@ export function StagePlotCanvas({
                 height:        '100%',
                 objectFit:     'cover',
                 objectPosition: 'center',
-                transform:      backgroundRotateDeg ? `rotate(${backgroundRotateDeg}deg)` : undefined,
+                transform:     `${backgroundRotateDeg ? `rotate(${backgroundRotateDeg}deg) ` : ''}scale(${stageCfg.bgScale})`,
                 pointerEvents: 'none',
                 userSelect:    'none',
                 zIndex:         0,
@@ -1292,6 +1317,10 @@ export function StagePlotCanvas({
                   position:             'relative',
                   width:                 BOX,
                   height:                PUCK_H,
+                  // Visual size multiplier (per-card override → global). Applied
+                  // here so the hit-area / drag math (outer div) stays BOX×PUCK_H.
+                  transform:            `scale(${cardScaleFor(rfKey)})`,
+                  transformOrigin:      'top left',
                   borderRadius:          12,
                   overflow:             'hidden',
                   background:            isMuted
@@ -1316,7 +1345,7 @@ export function StagePlotCanvas({
                     background: `linear-gradient(90deg, rgba(${teamRgb},0.9) 0%, rgba(${teamRgb},0.2) 100%)`,
                   }} />
 
-                  {/* Photo background */}
+                  {/* Photo background — uniform people-photo zoom from /config */}
                   {photo && (
                     <div style={{
                       position:           'absolute',
@@ -1324,6 +1353,8 @@ export function StagePlotCanvas({
                       backgroundImage:    `url('${photo}')`,
                       backgroundSize:     'cover',
                       backgroundPosition: 'center top',
+                      transform:          `scale(${peopleCfg.photoScale})`,
+                      transformOrigin:    'center top',
                       opacity:             0.08,
                       filter:             'saturate(0.2) brightness(0.5)',
                       pointerEvents:      'none',

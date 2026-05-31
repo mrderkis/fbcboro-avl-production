@@ -9,6 +9,7 @@ import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
 import { PlanOrderPanel } from '@/components/PlanOrderPanel';
 import { monitorLayout, resolveSlot } from '@/config/monitorLayout';
+import { readUiConfig } from '@/lib/uiConfig';
 import type { CardState } from '@/app/micboard/MicboardClient';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
@@ -40,7 +41,7 @@ async function buildPhotoMap(): Promise<Record<string, string[]>> {
 }
 
 export default async function Monitor2Page() {
-  const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
+  const [settings, photoMap, uiConfig] = await Promise.all([readSettings(), buildPhotoMap(), readUiConfig()]);
 
   const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
   const freqMap       = buildFrequencyMap(settings, process.env.RECEIVER_IPS);
@@ -113,6 +114,9 @@ export default async function Monitor2Page() {
       bgImage="/background/RIGHT SCREEN.png"
       photoMap={photoMap}
       songAssignments={pool.songAssignments ?? []}
+      monitorKey="monitor2"
+      monitorConfig={uiConfig.monitor2}
+      peopleConfig={uiConfig.people}
       rightPanel={
         <PlanOrderPanel
           initialPlanItems={planItems}

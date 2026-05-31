@@ -1,8 +1,14 @@
 'use client';
 
-import { useState, useEffect, useRef, useLayoutEffect, memo } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect, useMemo, memo } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
 import type { SongAssignment } from '@/lib/pco';
+import {
+  MONITOR_DESIGN_WIDTH,
+  type MonitorUiConfig,
+  type PeopleUiConfig,
+  type UiConfig,
+} from '@/config/uiDefaults';
 
 function getNameForms(name: string): string[] {
   if (!name) return [];
@@ -28,35 +34,59 @@ function leaderMatchesCard(leader: string, cardName: string, hwName: string, nic
 }
 
 // ─── Canvas / Card constants ───────────────────────────────────────────────────
-// Card width and width-derived pixel sizes come from /src/config/monitorLayout.ts.
-// Tweak `cardWidthPx` there to resize. Card height is fixed.
+// Card *width* (and the pixel sizes derived from it) is editable per-monitor on
+// the /config page. `computeSizes(cardWidthPx)` turns that one number into the
+// full geometry; computeSizes(187) reproduces the original design exactly. Card
+// height is fixed to the canvas height.
 
-import { monitorLayout, px } from '@/config/monitorLayout';
+const CANVAS_W = 1920;
+const CANVAS_H = 1080;
+const CARD_H   = 1075;
+const CARD_GAP = 5;
 
-const CANVAS_W      = 1920;
-const CANVAS_H      = 1080;
-const CARD_W        = monitorLayout.cardWidthPx;
-const CARD_H        = 1075;
-
-// Cards anchor at the left edge of the canvas (RF1 at x = 0) with a fixed
-// 5-px gap between them — matching the original design. As `cardWidthPx`
-// shrinks, the row shrinks on the *right* and leaves blank canvas there for
-// future Planning Center info / extra UI.
-const CARD_GAP    = 5;
-const CARD_STRIDE = CARD_W + CARD_GAP;
-function computeCardOffsets(n: number): number[] {
-  return Array.from({ length: n }, (_, i) => i * CARD_STRIDE);
+interface CardSizes {
+  px: (v: number) => number;
+  CARD_W: number;
+  CARD_H: number;
+  CARD_STRIDE: number;
+  RING_SIZE: number;
+  RING_CX: number;
+  RING_CY: number;
+  BATT_R: number;
+  RSQI_R: number;
+  BATT_C: number;
+  RSQI_C: number;
 }
 
-// SVG ring geometry — scaled in proportion to the card width so the
-// ring keeps the same visual footprint inside whatever card size is set.
-const RING_SIZE = px(210); // SVG viewport (square — scales uniformly)
-const RING_CX   = RING_SIZE / 2;
-const RING_CY   = RING_SIZE / 2;
-const BATT_R    = Math.round(RING_SIZE * (94 / 210));
-const RSQI_R    = Math.round(RING_SIZE * (76 / 210));
-const BATT_C    = 2 * Math.PI * BATT_R;
-const RSQI_C    = 2 * Math.PI * RSQI_R;
+// Derive all width-related geometry from the configured card width. Everything
+// keeps the same visual proportions as `cardWidthPx` changes.
+function computeSizes(cardWidthPx: number): CardSizes {
+  const scale     = cardWidthPx / MONITOR_DESIGN_WIDTH;
+  const px        = (v: number) => Math.round(v * scale);
+  const RING_SIZE = px(210); // SVG viewport (square — scales uniformly)
+  const BATT_R    = Math.round(RING_SIZE * (94 / 210));
+  const RSQI_R    = Math.round(RING_SIZE * (76 / 210));
+  return {
+    px,
+    CARD_W:      cardWidthPx,
+    CARD_H,
+    CARD_STRIDE: cardWidthPx + CARD_GAP,
+    RING_SIZE,
+    RING_CX:     RING_SIZE / 2,
+    RING_CY:     RING_SIZE / 2,
+    BATT_R,
+    RSQI_R,
+    BATT_C: 2 * Math.PI * BATT_R,
+    RSQI_C: 2 * Math.PI * RSQI_R,
+  };
+}
+
+// Cards anchor at the left edge of the canvas (RF1 at x = 0) with a fixed gap
+// between them. As card width shrinks, the row shrinks on the *right*, leaving
+// blank canvas there for the optional right info panel.
+function computeCardOffsets(n: number, stride: number): number[] {
+  return Array.from({ length: n }, (_, i) => i * stride);
+}
 
 const SPARKLINE_MAX = 60;
 const SILHOUETTE    = '/images/silhouette.png';
@@ -109,6 +139,12 @@ interface Props {
   bgImage: string;
   photoMap: Record<string, string[]>;
   songAssignments: SongAssignment[];
+  /** Which monitor this instance is — selects its slice of the live config. */
+  monitorKey: 'monitor1' | 'monitor2';
+  /** Initial sizing config (server-rendered); updated live via socket. */
+  monitorConfig: MonitorUiConfig;
+  /** Initial people-photo config (server-rendered); updated live via socket. */
+  peopleConfig: PeopleUiConfig;
   /**
    * Optional info panel rendered to the right of the last card on the canvas.
    * Sized to fill the remaining width up to the canvas edge. Auto-hides when
@@ -188,6 +224,10 @@ interface HUDCardProps {
   xIndex: number;
   /** Pre-computed left offset (stage-space px) — replaces the static lookup. */
   xPos: number;
+  /** Width-derived geometry for the current configured card size. */
+  sizes: CardSizes;
+  /** Uniform photo zoom applied to the singer image. */
+  photoScale: number;
   af: number;
   lifetime: number | null;
   signalHistory: number[];
@@ -200,8 +240,9 @@ interface HUDCardProps {
 }
 
 const HUDMonitorCard = memo(function HUDMonitorCard({
-  card, xIndex, xPos, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap, songAssignments,
+  card, xIndex, xPos, sizes, photoScale, af, lifetime, signalHistory, rxMute, txMute, muteConfig, frequency, photoMap, songAssignments,
 }: HUDCardProps) {
+  const { px, CARD_W, CARD_H, RING_SIZE, RING_CX, RING_CY, BATT_R, RSQI_R, BATT_C, RSQI_C } = sizes;
   const matchedSongs = songAssignments.filter(sa => leaderMatchesCard(sa.leader, card.name, card.hardwareName, card.nickname));
   const offline    = !card.txConnected;
   const muted      = card.mute === true;
@@ -229,7 +270,6 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
     );
     return () => clearInterval(timer);
   // photos.length is stable per card; xIndex never changes
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photos.length, xIndex]);
 
   const isMismatch = !!(card.name && card.hardwareName &&
@@ -426,6 +466,8 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
               height:         '100%',
               objectFit:      'cover',
               objectPosition: 'center top',
+              transform:       `scale(${photoScale})`,
+              transformOrigin: 'center top',
               opacity:         i === photoIdx ? 1 : 0,
               transition:     'opacity 2.5s ease-in-out',
               filter:          isSilhouette ? 'blur(3px) brightness(0.55)' : undefined,
@@ -676,7 +718,10 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
 
 // ─── Main client component ─────────────────────────────────────────────────────
 
-export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, photoMap, songAssignments, rightPanel }: Props) {
+export function MonitorDisplayClient({
+  initialCards, ipChannelToRf, bgImage, photoMap, songAssignments,
+  monitorKey, monitorConfig, peopleConfig, rightPanel,
+}: Props) {
   const [cards,        setCards]        = useState<CardState[]>(initialCards);
   const [songs,        setSongs]        = useState<SongAssignment[]>(songAssignments);
   const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
@@ -685,6 +730,14 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
   const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
+
+  // Live-editable UI config. Seeded from server props (the page is force-dynamic,
+  // so a fresh navigation always remounts with current values); thereafter the
+  // socket `config:update` listener below is the live-update path.
+  const [mcfg,      setMcfg]      = useState<MonitorUiConfig>(monitorConfig);
+  const [peopleCfg, setPeopleCfg] = useState<PeopleUiConfig>(peopleConfig);
+
+  const sizes = useMemo(() => computeSizes(mcfg.cardWidthPx), [mcfg.cardWidthPx]);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -713,6 +766,12 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
         if (Array.isArray(payload?.songAssignments)) {
           setSongs(payload.songAssignments);
         }
+      });
+
+      // Live config edits from the /config page — update this monitor instantly.
+      socket.on('config:update', (cfg: UiConfig) => {
+        if (cfg?.[monitorKey]) setMcfg(cfg[monitorKey]);
+        if (cfg?.people)       setPeopleCfg(cfg.people);
       });
 
       socket.on('ssc:update', (u: SscUpdate) => {
@@ -752,7 +811,7 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
-  }, []);
+  }, [monitorKey]);
 
   return (
     <>
@@ -774,17 +833,29 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
         style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: 'black' }}
       >
         <div style={{
-          position:           'absolute',
-          top:                 0, left: 0,
-          width:               CANVAS_W,
-          height:              CANVAS_H,
-          transform:          `scale(${scale})`,
-          transformOrigin:    'top left',
-          backgroundImage:    `url('${bgImage}')`,
-          backgroundSize:     'cover',
-          backgroundPosition: 'center',
-          backgroundColor:    '#050505',
+          position:        'absolute',
+          top:              0, left: 0,
+          width:            CANVAS_W,
+          height:           CANVAS_H,
+          transform:       `scale(${scale})`,
+          transformOrigin: 'top left',
+          backgroundColor: '#050505',
+          overflow:        'hidden',
         }}>
+          {/* Background image layer — scale/offset editable on the /config page.
+              At bgScale 1 / offset 0 this is identical to a centered `cover` fill. */}
+          <div style={{
+            position:           'absolute',
+            inset:               0,
+            backgroundImage:    `url('${bgImage}')`,
+            backgroundSize:     'cover',
+            backgroundPosition: 'center',
+            transform:          `translate(${mcfg.bgOffsetXPct}%, ${mcfg.bgOffsetYPct}%) scale(${mcfg.bgScale})`,
+            transformOrigin:    'center',
+            pointerEvents:       'none',
+            zIndex:              0,
+          }} />
+
           {/* Moody dark overlay — pops the card data against the branded background */}
           <div style={{
             position:      'absolute',
@@ -795,22 +866,24 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
           }} />
 
           {(() => {
-            const offsets = computeCardOffsets(cards.length);
+            const offsets = computeCardOffsets(cards.length, sizes.CARD_STRIDE);
             return cards.map((card, index) => (
               <HUDMonitorCard
                 key={card.rfKey}
                 card={card}
                 xIndex={index}
                 xPos={offsets[index] ?? 0}
-              af={afByRf[card.rfKey] ?? 0}
-              lifetime={lifetimeByRf[card.rfKey] ?? null}
-              signalHistory={sparklines[card.rfKey] ?? []}
-              rxMute={rxMuteByRf[card.rfKey] ?? null}
-              txMute={txMuteByRf[card.rfKey] ?? null}
-              muteConfig={muteConfigByRf[card.rfKey] ?? null}
-              frequency={card.frequency}
-              photoMap={photoMap}
-              songAssignments={songs}
+                sizes={sizes}
+                photoScale={peopleCfg.photoScale}
+                af={afByRf[card.rfKey] ?? 0}
+                lifetime={lifetimeByRf[card.rfKey] ?? null}
+                signalHistory={sparklines[card.rfKey] ?? []}
+                rxMute={rxMuteByRf[card.rfKey] ?? null}
+                txMute={txMuteByRf[card.rfKey] ?? null}
+                muteConfig={muteConfigByRf[card.rfKey] ?? null}
+                frequency={card.frequency}
+                photoMap={photoMap}
+                songAssignments={songs}
               />
             ));
           })()}
@@ -819,7 +892,7 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
               card and auto-hides if there's not enough room. */}
           {rightPanel && (() => {
             const lastCardRight = cards.length > 0
-              ? cards.length * CARD_STRIDE - CARD_GAP
+              ? cards.length * sizes.CARD_STRIDE - CARD_GAP
               : 0;
             const panelLeft  = lastCardRight + RIGHT_PANEL_GAP;
             const panelWidth = CANVAS_W - panelLeft - RIGHT_PANEL_GAP;
@@ -830,7 +903,8 @@ export function MonitorDisplayClient({ initialCards, ipChannelToRf, bgImage, pho
                 left:      panelLeft,
                 bottom:    0,
                 width:     panelWidth,
-                height:    CARD_H,
+                height:    sizes.CARD_H,
+                zIndex:    2,
               }}>
                 {rightPanel}
               </div>

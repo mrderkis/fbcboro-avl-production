@@ -4,6 +4,7 @@ import type { DataPool, PcoPlanItem } from '@/lib/pco';
 import { fetchPlanItems } from '@/lib/pco';
 import { readSettings } from '@/lib/settings';
 import { readStagePositions, listStageObjects } from '@/lib/stage-positions';
+import { readUiConfig } from '@/lib/uiConfig';
 import { StagePlotCanvas, type StageMember } from './StagePlotCanvas';
 
 // ─── Paths ────────────────────────────────────────────────────────────────────
@@ -46,7 +47,7 @@ interface Props {
 // ─── Server Component ─────────────────────────────────────────────────────────
 
 export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = false, initialReversed = true, backgroundIsStream = false, backgroundRotateDeg = 0 }: Props) {
-  const [settings, photoMap] = await Promise.all([readSettings(), buildPhotoMap()]);
+  const [settings, photoMap, uiConfig] = await Promise.all([readSettings(), buildPhotoMap(), readUiConfig()]);
 
   // ── Build IP → RF map (env var takes precedence over settings, matching micboard logic) ──
   const receiverIps =
@@ -176,6 +177,8 @@ export async function StagePlot({ stageImage = '/stage-bg.jpg', fullscreen = fal
       backgroundRotateDeg={backgroundRotateDeg}
       planItems={planItems}
       stageObjectChoices={stageObjectChoices}
+      stageConfig={uiConfig.stage}
+      peopleConfig={uiConfig.people}
     />
   );
 }

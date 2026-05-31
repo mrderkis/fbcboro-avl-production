@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "Sample Service (offline fallback)",
+  "planId": "static",
+  "planData": [
+    { "id": "pre-header", "title": "Pre-Service", "allottedSecs": 0, "itemType": "header" },
+    { "id": "countdown", "title": "Countdown / Pre-Roll", "allottedSecs": 300, "itemType": "item", "header": "Pre-Service" },
+    { "id": "welcome", "title": "Welcome & Call to Worship", "allottedSecs": 180, "itemType": "item", "header": "Pre-Service" },
+    { "id": "worship-header", "title": "Worship", "allottedSecs": 0, "itemType": "header" },
+    { "id": "worship-1", "title": "Worship Set 1", "allottedSecs": 900, "itemType": "song", "header": "Worship" },
+    { "id": "announcements", "title": "Announcements", "allottedSecs": 240, "itemType": "item", "header": "Transition" },
+    { "id": "giving", "title": "Giving", "allottedSecs": 180, "itemType": "item", "header": "Transition" },
+    { "id": "worship-2", "title": "Worship Set 2", "allottedSecs": 600, "itemType": "song", "header": "Worship" },
+    { "id": "message-header", "title": "Message", "allottedSecs": 0, "itemType": "header" },
+    { "id": "message", "title": "Message", "allottedSecs": 1800, "itemType": "item", "header": "Message" },
+    { "id": "response", "title": "Response / Prayer", "allottedSecs": 420, "itemType": "item", "header": "Response" },
+    { "id": "benediction", "title": "Benediction", "allottedSecs": 120, "itemType": "item", "header": "Send-Off" },
+    { "id": "dismissal", "title": "Dismissal / Outro", "allottedSecs": 180, "itemType": "item", "header": "Send-Off" }
+  ],
+  "runs": {
+    "svc-0815": {
+      "id": "svc-0815",
+      "label": "8:15 AM",
+      "scheduledStartIso": "2026-05-31T08:15:00-04:00",
+      "itemIds": [],
+      "actualStarts": {}
+    },
+    "svc-0930": {
+      "id": "svc-0930",
+      "label": "9:30 AM",
+      "scheduledStartIso": "2026-05-31T09:30:00-04:00",
+      "itemIds": [],
+      "actualStarts": {}
+    },
+    "svc-1100": {
+      "id": "svc-1100",
+      "label": "11:00 AM",
+      "scheduledStartIso": "2026-05-31T11:00:00-04:00",
+      "itemIds": [],
+      "actualStarts": {}
+    }
+  }
+}
