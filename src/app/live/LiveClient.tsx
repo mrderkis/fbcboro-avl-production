@@ -174,16 +174,20 @@ interface ViewProps {
   countdownToMs: number | null;
   /** Editable show-text sizing (live via config:update). */
   liveShow: LiveShowUiConfig;
+  /** Demo mode — local-only state; shows a DEMO badge. */
+  demo: boolean;
 }
 
 // ─── Main controller ─────────────────────────────────────────────────────────────
 
 export function LiveClient({
-  initialPlan, mode, initialLiveShowConfig,
+  initialPlan, mode, initialLiveShowConfig, demo = false,
 }: {
   initialPlan: LivePlan;
   mode: LiveMode;
   initialLiveShowConfig?: LiveShowUiConfig;
+  /** Demo mode: drive the layout locally, never persist or broadcast. */
+  demo?: boolean;
 }) {
   const [plan, setPlan] = useState<LivePlan>(initialPlan);
   const runIds = useMemo(() => Object.keys(plan.runs), [plan.runs]);
@@ -216,14 +220,14 @@ export function LiveClient({
       // made every window lag. Trying websocket up front removes that window.
       const socket = io({ path: '/api/socket', transports: ['websocket', 'polling'] });
 
-      socket.on('connect', () => {
+      if (!demo) socket.on('connect', () => {
         if (savingRef.current) return;
         void loadLivePlanAction()
           .then(p => { if (!savingRef.current) setPlan(p); })
           .catch(() => {});
       });
 
-      socket.on('live:run', (msg: { serviceId: string; state: RunState }) => {
+      if (!demo) socket.on('live:run', (msg: { serviceId: string; state: RunState }) => {
         if (savingRef.current) return; // ignore our own echo
         setPlan(prev => {
           const t = prev.runs[msg.serviceId];
@@ -260,12 +264,13 @@ export function LiveClient({
 
   // Slow refresh of the PCO-derived plan (server-cached 5 min, good-citizen).
   useEffect(() => {
+    if (demo) return; // demo mode: no PCO refresh, plan is local-only
     const id = setInterval(() => {
       if (savingRef.current) return;
       void loadLivePlanAction().then(p => { if (!savingRef.current) setPlan(p); }).catch(() => {});
     }, 60_000);
     return () => clearInterval(id);
-  }, []);
+  }, [demo]);
 
   // Show-view auto-follow: derive which service to display from run timing, so
   // the show screen counts down to the upcoming service, switches to the live
@@ -342,10 +347,11 @@ export function LiveClient({
           runs: { ...prev.runs, [runId]: { ...t, ...next } },
         };
       });
+      if (demo) return; // demo mode: local state only — never persist or broadcast
       savingRef.current = true;
       void saveRunAction(runId, next).finally(() => { savingRef.current = false; });
     },
-    [run],
+    [run, demo],
   );
 
   const onNext = useCallback(() => {
@@ -432,7 +438,7 @@ export function LiveClient({
     plan, runIds, activeRunId: effectiveRunId, onSelectRun, run, comp, nowMs, mounted,
     onNext, onBack, onJump, onNudge, onClear, onEditTime, onResetRun,
     onToggleSkip, onSkipNext, editingId, setEditingId,
-    showPhase, countdownToMs, liveShow,
+    showPhase, countdownToMs, liveShow, demo,
   };
 
   return mode === 'show' ? <ShowView {...viewProps} /> : <OperatorView {...viewProps} />;
@@ -677,6 +683,7 @@ function ShowHeader({ p, mounted, nowMs }: { p: ViewProps; mounted: boolean; now
     <header className="flex items-center justify-between px-8 py-4 border-b border-white/10">
       <div className="flex items-center gap-4">
         <RunTabs plan={p.plan} runIds={p.runIds} activeRunId={p.activeRunId} onSelectRun={p.onSelectRun} big />
+        {p.demo && <span className="text-amber-300 text-xs font-bold uppercase tracking-widest border border-amber-700/60 bg-amber-900/30 rounded-md px-2 py-1">Demo</span>}
       </div>
       <div className="flex items-center gap-8">
         <div className="text-right">
@@ -775,7 +782,7 @@ function ShowView(p: ViewProps) {
     <div className="min-h-screen bg-black text-white flex flex-col">
       <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
 
-      <main className="flex-1 flex flex-col items-center justify-center px-[3vw] gap-5 py-5 w-full">
+      <main className="flex-1 flex flex-col items-center justify-center px-[3vw] py-5 w-full" style={{ gap: `${1.25 * liveShow.gapScale}rem` }}>
         {/* Previous */}
         <div className="w-full max-w-[94vw] text-center">
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Previous</div>

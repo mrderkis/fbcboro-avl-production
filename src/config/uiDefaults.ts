@@ -81,6 +81,8 @@ export interface LiveShowUiConfig {
   currentScale: number;
   /** Previous / next / "first up" upcoming info. */
   upcomingScale: number;
+  /** Vertical spacing between the previous / current / next zones. 1 = default. */
+  gapScale: number;
 }
 
 export interface UiConfig {
@@ -103,7 +105,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
     cardOverrides: {},
   },
   people: { photoScale: 1 },
-  liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1 },
+  liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1, gapScale: 1 },
 };
 
 /** Section keys usable with the reset action. */

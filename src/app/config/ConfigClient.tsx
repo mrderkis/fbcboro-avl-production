@@ -433,7 +433,15 @@ export function ConfigClient({ initialConfig, stageCards }: Props) {
                 onChange={v => commit({ ...config, liveShow: { ...config.liveShow, upcomingScale: v } })}
                 format={v => `${v.toFixed(2)}×`}
               />
+              <Slider
+                label="Vertical spacing"
+                value={config.liveShow.gapScale} min={0.25} max={3} step={0.05}
+                defaultValue={DEFAULT_UI_CONFIG.liveShow.gapScale}
+                onChange={v => commit({ ...config, liveShow: { ...config.liveShow, gapScale: v } })}
+                format={v => `${v.toFixed(2)}×`}
+              />
               <p className="text-zinc-600 text-xs">
+                Tip: preview live at <code className="text-cyan-400">/live/show/demo</code>.{' '}
                 The <code className="text-cyan-400">/live/show</code> text auto-fits the window width;
                 these nudge each zone bigger or smaller on top of that. Changes apply live.
               </p>
