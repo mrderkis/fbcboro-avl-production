@@ -118,7 +118,11 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
     let cleanup: (() => void) | undefined;
     (async () => {
       const { io } = await import('socket.io-client');
-      const socket = io({ path: '/api/socket' });
+      // Prefer websocket FIRST (polling kept only as fallback). Default socket.io
+      // connects on polling then upgrades to websocket — but that upgrade was
+      // observed taking ~8s here, leaving pushes on slow polling meanwhile, which
+      // made every window lag. Trying websocket up front removes that window.
+      const socket = io({ path: '/api/socket', transports: ['websocket', 'polling'] });
 
       socket.on('connect', () => {
         if (savingRef.current) return;
