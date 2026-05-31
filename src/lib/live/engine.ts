@@ -30,10 +30,43 @@ import type {
   ComputeOptions,
   ItemStatus,
   PlanItem,
+  RunTiming,
   ServiceComputation,
+  ShowSelection,
 } from './types';
 
 const MS = 1000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Decide which service the SHOW view should display, hands-free:
+ *  - the earliest service that hasn't ended → 'live' if it's started, else 'pre'
+ *    (count down to its scheduled start);
+ *  - if every service has ended (end of the day) → 'next-week': count down to the
+ *    first service one week out (a placeholder until next week's plan syncs).
+ * Pure + time-independent: the countdown target is a timestamp the view ticks
+ * against, so this only changes when run DATA changes (a start or an end).
+ */
+export function pickShowRun(runs: readonly RunTiming[]): ShowSelection | null {
+  if (runs.length === 0) return null;
+  const ordered = [...runs].sort(
+    (a, b) => (a.scheduledStartMs ?? Infinity) - (b.scheduledStartMs ?? Infinity),
+  );
+  const firstNonEnded = ordered.find(r => r.endedAtMs === null);
+  if (firstNonEnded) {
+    return {
+      runId: firstNonEnded.id,
+      phase: firstNonEnded.started ? 'live' : 'pre',
+      countdownToMs: firstNonEnded.started ? null : firstNonEnded.scheduledStartMs,
+    };
+  }
+  const first = ordered[0]!;
+  return {
+    runId: first.id,
+    phase: 'next-week',
+    countdownToMs: first.scheduledStartMs !== null ? first.scheduledStartMs + WEEK_MS : null,
+  };
+}
 
 /** Parse an ISO timestamp to epoch ms, or null if absent/invalid. */
 export function parseIso(iso: string | undefined): number | null {

@@ -147,6 +147,33 @@ export interface ServiceComputation {
   projectedEndMs: number | null;
 }
 
+/** Minimal per-run timing facts the show-view auto-follow needs. */
+export interface RunTiming {
+  id: string;
+  /** Scheduled clock start (epoch ms), or null if unknown. */
+  scheduledStartMs: number | null;
+  /** Locked end time (epoch ms), or null if the run hasn't ended. */
+  endedAtMs: number | null;
+  /** Whether any item in the run has an actual start (service in progress). */
+  started: boolean;
+}
+
+/**
+ * Which service the SHOW view should display right now, and in what mode:
+ *  - 'pre'       → the upcoming service hasn't started; count down to its start.
+ *  - 'live'      → the service is in progress; show the running rundown.
+ *  - 'next-week' → all of today's services have ended; count down to next week.
+ */
+export type ShowPhase = 'pre' | 'live' | 'next-week';
+
+export interface ShowSelection {
+  /** The run to display. */
+  runId: string;
+  phase: ShowPhase;
+  /** Epoch ms to count down to for 'pre' / 'next-week'; null for 'live'. */
+  countdownToMs: number | null;
+}
+
 /** Inputs to the dynamic drift calculation. */
 export interface ComputeOptions {
   /** "Now" as epoch ms — passed in so the engine stays pure/testable. */

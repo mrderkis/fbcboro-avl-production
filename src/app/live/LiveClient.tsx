@@ -13,15 +13,24 @@ import {
   setActualStart,
   toggleSkip,
   isLastCue,
+  pickShowRun,
 } from '@/lib/live/engine';
-import { formatClock, formatDuration, formatSignedSecs } from '@/lib/live/format';
+import {
+  formatClock,
+  formatDuration,
+  formatSignedSecs,
+  formatLongCountdown,
+  formatDayDate,
+} from '@/lib/live/format';
 import type {
   ComputedRow,
   LivePlan,
   PlanItem,
   RunState,
+  RunTiming,
   ServiceComputation,
   ServiceRun,
+  ShowPhase,
 } from '@/lib/live/types';
 
 export type LiveMode = 'operate' | 'show';
@@ -91,6 +100,10 @@ interface ViewProps {
   onSkipNext: () => void;
   editingId: string | null;
   setEditingId: (id: string | null) => void;
+  /** Show-view auto-follow phase ('pre' | 'live' | 'next-week'). */
+  showPhase: ShowPhase;
+  /** Epoch ms the show view counts down to in 'pre'/'next-week' (null in 'live'). */
+  countdownToMs: number | null;
 }
 
 // ─── Main controller ─────────────────────────────────────────────────────────────
@@ -170,7 +183,35 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
     return () => clearInterval(id);
   }, []);
 
-  const run = activeRunId ? plan.runs[activeRunId] : undefined;
+  // Show-view auto-follow: derive which service to display from run timing, so
+  // the show screen counts down to the upcoming service, switches to the live
+  // rundown when it starts, advances to the next service when one ends, and rolls
+  // over to a next-week countdown once all of today's services are done — all
+  // hands-free, recomputed whenever run data changes (a start or an end).
+  const runTimings = useMemo<RunTiming[]>(
+    () => runIds.map(id => {
+      const r = plan.runs[id]!;
+      const s = r.scheduledStartIso ? Date.parse(r.scheduledStartIso) : NaN;
+      const e = r.endedAtIso ? Date.parse(r.endedAtIso) : NaN;
+      return {
+        id,
+        scheduledStartMs: Number.isNaN(s) ? null : s,
+        endedAtMs: Number.isNaN(e) ? null : e,
+        started: Object.keys(r.actualStarts).length > 0,
+      };
+    }),
+    [plan.runs, runIds],
+  );
+  const showSelection = useMemo(() => pickShowRun(runTimings), [runTimings]);
+
+  // Operator drives the active run manually (tabs); show follows the selection.
+  const effectiveRunId = mode === 'show'
+    ? (showSelection?.runId ?? activeRunId)
+    : activeRunId;
+  const showPhase: ShowPhase = mode === 'show' ? (showSelection?.phase ?? 'pre') : 'live';
+  const countdownToMs = mode === 'show' ? (showSelection?.countdownToMs ?? null) : null;
+
+  const run = effectiveRunId ? plan.runs[effectiveRunId] : undefined;
 
   const byId = useMemo(() => new Map(plan.planData.map(p => [p.id, p])), [plan.planData]);
   const runItems = useMemo<PlanItem[]>(
@@ -304,9 +345,10 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
   }
 
   const viewProps: ViewProps = {
-    plan, runIds, activeRunId, onSelectRun, run, comp, nowMs, mounted,
+    plan, runIds, activeRunId: effectiveRunId, onSelectRun, run, comp, nowMs, mounted,
     onNext, onBack, onJump, onNudge, onClear, onEditTime, onResetRun,
     onToggleSkip, onSkipNext, editingId, setEditingId,
+    showPhase, countdownToMs,
   };
 
   return mode === 'show' ? <ShowView {...viewProps} /> : <OperatorView {...viewProps} />;
@@ -543,8 +585,85 @@ function bigCountdown(secs: number): string {
   return neg ? `-${base}` : base;
 }
 
+/** Show-view header (clock) — shared by the countdown + live layouts. */
+function ShowHeader({ p, mounted, nowMs }: { p: ViewProps; mounted: boolean; nowMs: number }) {
+  const drift = p.comp.serviceDriftSecs;
+  const driftCls = drift > 0 ? 'text-red-400' : drift < 0 ? 'text-emerald-400' : 'text-zinc-500';
+  return (
+    <header className="flex items-center justify-between px-8 py-4 border-b border-white/10">
+      <div className="flex items-center gap-4">
+        <RunTabs plan={p.plan} runIds={p.runIds} activeRunId={p.activeRunId} onSelectRun={p.onSelectRun} big />
+      </div>
+      <div className="flex items-center gap-8">
+        <div className="text-right">
+          <div className="text-zinc-500 text-xs uppercase tracking-widest">Clock</div>
+          <div className="font-mono text-2xl font-bold tabular-nums">{mounted ? formatClock(nowMs) : '—'}</div>
+        </div>
+        {p.showPhase === 'live' && (
+          <div className="text-right">
+            <div className="text-zinc-500 text-xs uppercase tracking-widest">Drift</div>
+            <div className={`font-mono text-2xl font-bold tabular-nums ${driftCls}`}>{formatSignedSecs(drift)}</div>
+          </div>
+        )}
+        <Link href="/live" className="text-xs font-medium text-zinc-500 hover:text-white border border-white/15 px-3 py-1.5 rounded-lg transition-colors">Operator ↗</Link>
+      </div>
+    </header>
+  );
+}
+
+/** Pre-service / next-week countdown screen for the show view. */
+function ShowCountdown(p: ViewProps) {
+  const { run, comp, nowMs, mounted, countdownToMs, showPhase } = p;
+  const nextWeek = showPhase === 'next-week';
+  const secsLeft = countdownToMs !== null ? Math.round((countdownToMs - nowMs) / 1000) : null;
+  // First real program item, shown as a "first up" teaser during pre-service.
+  const firstItem = comp.rows.find(r => r.cueable && r.status !== 'skipped') ?? null;
+
+  return (
+    <div className="min-h-screen bg-black text-white flex flex-col">
+      <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
+      <main className="flex-1 flex flex-col items-center justify-center px-8 text-center">
+        <div className="text-zinc-500 text-lg uppercase tracking-[0.4em] mb-4">
+          {nextWeek ? 'Next Service' : 'Service Starts In'}
+        </div>
+        <div className="text-white font-black leading-none tracking-tight mb-2" style={{ fontSize: 'clamp(2rem, 6vw, 5rem)' }}>
+          {run.label}
+        </div>
+        {countdownToMs !== null && (
+          <div className="text-zinc-400 text-2xl font-mono mb-8">
+            {nextWeek ? formatDayDate(countdownToMs) : formatClock(countdownToMs)}
+          </div>
+        )}
+        <div className="font-mono font-black tabular-nums leading-none text-cyan-400" style={{ fontSize: 'clamp(4rem, 18vw, 16rem)' }}>
+          {mounted && secsLeft !== null ? formatLongCountdown(secsLeft) : '—'}
+        </div>
+        {!nextWeek && firstItem && (
+          <div className="mt-12 text-zinc-400">
+            <span className="text-zinc-600 uppercase tracking-[0.3em] text-sm">First up · </span>
+            <span className="text-zinc-200 text-2xl font-semibold">{firstItem.item.title || 'Untitled'}</span>
+            {firstItem.item.leader && <span className="text-cyan-300 text-xl"> · ♪ {firstItem.item.leader}</span>}
+          </div>
+        )}
+      </main>
+      {/* Operator can still arm/start the upcoming service from the show transport. */}
+      {!nextWeek && (
+        <footer className="px-8 py-5 border-t border-white/10 flex justify-center">
+          <button onClick={p.onNext} className="px-10 py-5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-2xl transition-colors">
+            Start {run.label} →
+          </button>
+        </footer>
+      )}
+    </div>
+  );
+}
+
 function ShowView(p: ViewProps) {
   const { comp, nowMs, mounted, run } = p;
+
+  // Pre-service and next-week phases render the big countdown instead of the
+  // rundown. (Auto-selected upstream; recomputes the instant a run starts/ends.)
+  if (p.showPhase !== 'live') return <ShowCountdown {...p} />;
+
   const idx = comp.currentIndex;
   const ended = comp.ended;
   const current = idx >= 0 ? comp.rows[idx] : null;
@@ -569,22 +688,7 @@ function ShowView(p: ViewProps) {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col">
-      <header className="flex items-center justify-between px-8 py-4 border-b border-white/10">
-        <div className="flex items-center gap-4">
-          <RunTabs plan={p.plan} runIds={p.runIds} activeRunId={p.activeRunId} onSelectRun={p.onSelectRun} big />
-        </div>
-        <div className="flex items-center gap-8">
-          <div className="text-right">
-            <div className="text-zinc-500 text-xs uppercase tracking-widest">Clock</div>
-            <div className="font-mono text-2xl font-bold tabular-nums">{mounted ? formatClock(nowMs) : '—'}</div>
-          </div>
-          <div className="text-right">
-            <div className="text-zinc-500 text-xs uppercase tracking-widest">Drift</div>
-            <div className={`font-mono text-2xl font-bold tabular-nums ${driftCls}`}>{formatSignedSecs(drift)}</div>
-          </div>
-          <Link href="/live" className="text-xs font-medium text-zinc-500 hover:text-white border border-white/15 px-3 py-1.5 rounded-lg transition-colors">Operator ↗</Link>
-        </div>
-      </header>
+      <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
 
       <main className="flex-1 flex flex-col items-center justify-center px-8 gap-6 py-6">
         {/* Previous */}
