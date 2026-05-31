@@ -33,6 +33,77 @@ function timeAgo(ms: number): string {
   return `${Math.floor(secs / 60)}m ago`;
 }
 
+// ─── App navigation ──────────────────────────────────────────────────────────────
+// Every page in the app, grouped, so the admin screen is the hub you can reach
+// anything from. Update this list when routes are added.
+
+const NAV_GROUPS: { heading: string; links: { href: string; label: string; desc: string }[] }[] = [
+  {
+    heading: 'Live Service',
+    links: [
+      { href: '/live',       label: 'Live Operator',  desc: 'Run the service — cues, drift, skip, end' },
+      { href: '/live/show',  label: 'Live Show',      desc: 'Presenter screen — prev / current / next' },
+    ],
+  },
+  {
+    heading: 'Displays',
+    links: [
+      { href: '/monitor1',   label: 'Monitor 1',      desc: 'Left screen — receiver HUD' },
+      { href: '/monitor2',   label: 'Monitor 2',      desc: 'Right screen — receiver HUD + plan' },
+      { href: '/micboard',   label: 'Micboard',       desc: 'Live mic control board' },
+      { href: '/mic-check',  label: 'Mic Check',      desc: 'Single-mic test utility' },
+    ],
+  },
+  {
+    heading: 'Stage Plot',
+    links: [
+      { href: '/stage-plot',        label: 'Stage Plot',       desc: 'Editor — drag positions, scenes' },
+      { href: '/stage-plot-front',  label: 'Stage (Front)',    desc: 'Fullscreen kiosk — stage view' },
+      { href: '/stage-plot-back',   label: 'Stage (Back)',     desc: 'Fullscreen kiosk — reversed' },
+    ],
+  },
+  {
+    heading: 'Matrix',
+    links: [
+      { href: '/matrix',             label: 'Matrix',         desc: 'Roster + order of service' },
+      { href: '/matrix/production',  label: 'Production',     desc: 'Production booth display' },
+      { href: '/matrix/worship',     label: 'Worship',        desc: 'Green room display' },
+      { href: '/matrix/broadcast',   label: 'Broadcast',      desc: 'Broadcast control display' },
+      { href: '/matrix/admin',       label: 'Matrix Admin',   desc: 'Configure matrix displays' },
+    ],
+  },
+  {
+    heading: 'Configuration',
+    links: [
+      { href: '/config',     label: 'Display Config', desc: 'Card sizes, image scale, live show text' },
+    ],
+  },
+];
+
+function NavGrid() {
+  return (
+    <div className="flex flex-col gap-5">
+      {NAV_GROUPS.map(group => (
+        <div key={group.heading}>
+          <p className="text-zinc-500 text-xs uppercase tracking-widest mb-2">{group.heading}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {group.links.map(l => (
+              <Link
+                key={l.href}
+                href={l.href}
+                className="group flex flex-col gap-0.5 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2.5 hover:border-zinc-600 hover:bg-zinc-800/60 transition-colors"
+              >
+                <span className="text-white text-sm font-semibold group-hover:text-cyan-300 transition-colors">{l.label}</span>
+                <span className="text-zinc-500 text-[11px] leading-tight">{l.desc}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─── Section wrapper ───────────────────────────────────────────────────────────
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -189,6 +260,11 @@ export function AdminClient({ initial, lastSynced }: Props) {
       </header>
 
       <main className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-6">
+
+        {/* ── Navigation ── */}
+        <Section title="Pages">
+          <NavGrid />
+        </Section>
 
         {/* ── System Status ── */}
         <Section title="System Status">

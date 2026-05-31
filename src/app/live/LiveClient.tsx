@@ -32,6 +32,7 @@ import type {
   ServiceRun,
   ShowPhase,
 } from '@/lib/live/types';
+import { DEFAULT_UI_CONFIG, type LiveShowUiConfig, type UiConfig } from '@/config/uiDefaults';
 
 export type LiveMode = 'operate' | 'show';
 
@@ -61,6 +62,73 @@ function fromTimeInputValue(baseMs: number, value: string): number | null {
   const d = new Date(baseMs);
   d.setHours(Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : 0, 0);
   return d.getTime();
+}
+
+// ─── FitText — scales text to fill its container's width ─────────────────────────
+// The show screen runs on TVs of varying width; long strings ("6d 23h 14m",
+// long item titles) used to overflow. FitText measures the available width and
+// sizes the font so one line fits, capped at maxPx, then nudged by `scale`
+// (the editable Live Show config multiplier). Single-line, no wrapping.
+
+function FitText({
+  children, fill = 0.94, maxPx = 320, minPx = 12, scale = 1, weight = 900,
+  className, color, mono = false,
+}: {
+  children: React.ReactNode;
+  /** Fraction of container width to fill (0–1). */
+  fill?: number;
+  maxPx?: number;
+  minPx?: number;
+  /** Config multiplier applied on top of the fit. */
+  scale?: number;
+  weight?: number;
+  className?: string;
+  color?: string;
+  mono?: boolean;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [fontPx, setFontPx] = useState(48);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const el = textRef.current;
+    if (!wrap || !el) return;
+    let raf = 0;
+    const fit = () => {
+      const avail = wrap.clientWidth * fill;
+      const w = el.scrollWidth;
+      if (avail <= 0 || w <= 0) return;
+      const cur = parseFloat(getComputedStyle(el).fontSize) || 48;
+      // Width is linear in font size for a single nowrap line → one step is exact.
+      const next = Math.max(minPx, Math.min(maxPx, cur * (avail / w) * scale));
+      if (Math.abs(next - cur) > 0.5) setFontPx(next);
+    };
+    const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); });
+    ro.observe(wrap);
+    raf = requestAnimationFrame(fit);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, [children, fill, maxPx, minPx, scale]);
+
+  return (
+    <div ref={wrapRef} className={`w-full ${className ?? ''}`} style={{ overflow: 'hidden' }}>
+      <span
+        ref={textRef}
+        style={{
+          display: 'inline-block',
+          whiteSpace: 'nowrap',
+          fontSize: fontPx,
+          lineHeight: 1.05,
+          fontWeight: weight,
+          color,
+          fontFamily: mono ? 'ui-monospace, monospace' : undefined,
+          fontVariantNumeric: mono ? 'tabular-nums' : undefined,
+        }}
+      >
+        {children}
+      </span>
+    </div>
+  );
 }
 
 function VarianceChip({ secs }: { secs: number | null }) {
@@ -104,17 +172,28 @@ interface ViewProps {
   showPhase: ShowPhase;
   /** Epoch ms the show view counts down to in 'pre'/'next-week' (null in 'live'). */
   countdownToMs: number | null;
+  /** Editable show-text sizing (live via config:update). */
+  liveShow: LiveShowUiConfig;
 }
 
 // ─── Main controller ─────────────────────────────────────────────────────────────
 
-export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode: LiveMode }) {
+export function LiveClient({
+  initialPlan, mode, initialLiveShowConfig,
+}: {
+  initialPlan: LivePlan;
+  mode: LiveMode;
+  initialLiveShowConfig?: LiveShowUiConfig;
+}) {
   const [plan, setPlan] = useState<LivePlan>(initialPlan);
   const runIds = useMemo(() => Object.keys(plan.runs), [plan.runs]);
   const [activeRunId, setActiveRunId] = useState<string>(runIds[0] ?? '');
   const nowMs = useNow();
   const mounted = nowMs > 0;
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [liveShow, setLiveShow] = useState<LiveShowUiConfig>(
+    initialLiveShowConfig ?? DEFAULT_UI_CONFIG.liveShow,
+  );
   const savingRef = useRef(false);
 
   // Live cross-browser sync. Three paths keep every open window current:
@@ -167,6 +246,11 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
       socket.on('live:update', (incoming: LivePlan) => {
         if (savingRef.current) return;
         setPlan(incoming);
+      });
+
+      // Live show-text sizing edits from the /config "Live Show" tab.
+      socket.on('config:update', (cfg: UiConfig) => {
+        if (cfg?.liveShow) setLiveShow(cfg.liveShow);
       });
 
       cleanup = () => socket.disconnect();
@@ -348,7 +432,7 @@ export function LiveClient({ initialPlan, mode }: { initialPlan: LivePlan; mode:
     plan, runIds, activeRunId: effectiveRunId, onSelectRun, run, comp, nowMs, mounted,
     onNext, onBack, onJump, onNudge, onClear, onEditTime, onResetRun,
     onToggleSkip, onSkipNext, editingId, setEditingId,
-    showPhase, countdownToMs,
+    showPhase, countdownToMs, liveShow,
   };
 
   return mode === 'show' ? <ShowView {...viewProps} /> : <OperatorView {...viewProps} />;
@@ -613,7 +697,7 @@ function ShowHeader({ p, mounted, nowMs }: { p: ViewProps; mounted: boolean; now
 
 /** Pre-service / next-week countdown screen for the show view. */
 function ShowCountdown(p: ViewProps) {
-  const { run, comp, nowMs, mounted, countdownToMs, showPhase } = p;
+  const { run, comp, nowMs, mounted, countdownToMs, showPhase, liveShow } = p;
   const nextWeek = showPhase === 'next-week';
   const secsLeft = countdownToMs !== null ? Math.round((countdownToMs - nowMs) / 1000) : null;
   // First real program item, shown as a "first up" teaser during pre-service.
@@ -622,26 +706,30 @@ function ShowCountdown(p: ViewProps) {
   return (
     <div className="min-h-screen bg-black text-white flex flex-col">
       <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
-      <main className="flex-1 flex flex-col items-center justify-center px-8 text-center">
-        <div className="text-zinc-500 text-lg uppercase tracking-[0.4em] mb-4">
+      <main className="flex-1 flex flex-col items-center justify-center px-[4vw] text-center w-full">
+        <div className="text-zinc-500 uppercase tracking-[0.4em] mb-3" style={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.6rem)' }}>
           {nextWeek ? 'Next Service' : 'Service Starts In'}
         </div>
-        <div className="text-white font-black leading-none tracking-tight mb-2" style={{ fontSize: 'clamp(2rem, 6vw, 5rem)' }}>
+        {/* Service label — fits width, scaled by upcoming knob. */}
+        <FitText fill={0.7} maxPx={120} scale={liveShow.upcomingScale} weight={900} color="#fff" className="mb-2">
           {run.label}
-        </div>
+        </FitText>
         {countdownToMs !== null && (
-          <div className="text-zinc-400 text-2xl font-mono mb-8">
+          <div className="text-zinc-400 font-mono mb-6" style={{ fontSize: 'clamp(1.2rem, 3vw, 2.4rem)' }}>
             {nextWeek ? formatDayDate(countdownToMs) : formatClock(countdownToMs)}
           </div>
         )}
-        <div className="font-mono font-black tabular-nums leading-none text-cyan-400" style={{ fontSize: 'clamp(4rem, 18vw, 16rem)' }}>
+        {/* The big countdown — always fits the window width (no more squinting). */}
+        <FitText fill={0.92} maxPx={520} scale={liveShow.countdownScale} weight={900} color="#22d3ee" mono>
           {mounted && secsLeft !== null ? formatLongCountdown(secsLeft) : '—'}
-        </div>
+        </FitText>
         {!nextWeek && firstItem && (
-          <div className="mt-12 text-zinc-400">
-            <span className="text-zinc-600 uppercase tracking-[0.3em] text-sm">First up · </span>
-            <span className="text-zinc-200 text-2xl font-semibold">{firstItem.item.title || 'Untitled'}</span>
-            {firstItem.item.leader && <span className="text-cyan-300 text-xl"> · ♪ {firstItem.item.leader}</span>}
+          <div className="mt-10 w-full max-w-[90vw]">
+            <div className="text-zinc-600 uppercase tracking-[0.3em] mb-1" style={{ fontSize: 'clamp(0.8rem, 1.6vw, 1.2rem)' }}>First up</div>
+            <FitText fill={0.8} maxPx={90} scale={liveShow.upcomingScale} weight={700} color="#e4e4e7">
+              {firstItem.item.title || 'Untitled'}
+              {firstItem.item.leader ? `  ·  ♪ ${firstItem.item.leader}` : ''}
+            </FitText>
           </div>
         )}
       </main>
@@ -658,7 +746,7 @@ function ShowCountdown(p: ViewProps) {
 }
 
 function ShowView(p: ViewProps) {
-  const { comp, nowMs, mounted, run } = p;
+  const { comp, nowMs, mounted, run, liveShow } = p;
 
   // Pre-service and next-week phases render the big countdown instead of the
   // rundown. (Auto-selected upstream; recomputes the instant a run starts/ends.)
@@ -687,28 +775,34 @@ function ShowView(p: ViewProps) {
     <div className="min-h-screen bg-black text-white flex flex-col">
       <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
 
-      <main className="flex-1 flex flex-col items-center justify-center px-8 gap-6 py-6">
+      <main className="flex-1 flex flex-col items-center justify-center px-[3vw] gap-5 py-5 w-full">
         {/* Previous */}
-        <div className="w-full max-w-5xl text-center">
+        <div className="w-full max-w-[94vw] text-center">
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Previous</div>
-          <div className="text-zinc-500 text-2xl font-semibold truncate">{prev ? prev.item.title : '—'}</div>
+          <FitText fill={0.55} maxPx={44} scale={liveShow.upcomingScale} weight={600} color="#71717a">
+            {prev ? (prev.item.title || 'Untitled') : '—'}
+          </FitText>
         </div>
 
         {/* Current — dominant */}
-        <div className={`w-full max-w-5xl text-center rounded-3xl border px-8 py-10 ${ended ? 'border-emerald-700/60 bg-emerald-950/20' : 'border-white/10 bg-white/[0.03]'}`}>
+        <div className={`w-full max-w-[94vw] text-center rounded-3xl border px-[3vw] py-8 ${ended ? 'border-emerald-700/60 bg-emerald-950/20' : 'border-white/10 bg-white/[0.03]'}`}>
           <div className={`text-sm uppercase tracking-[0.3em] mb-3 font-bold ${ended ? 'text-emerald-400' : 'text-cyan-400'}`}>
             {ended ? '✓ Service Complete' : current ? '● On Now' : 'Standing By'}
           </div>
-          <div className="text-white font-black leading-none tracking-tight" style={{ fontSize: 'clamp(2.5rem, 8vw, 7rem)' }}>
+          <FitText fill={0.92} maxPx={200} scale={liveShow.currentScale} weight={900} color="#fff">
             {ended ? run.label : current ? (current.item.title || 'Untitled') : run.label}
-          </div>
+          </FitText>
 
           {!ended && current && (
             <>
-              {current.item.leader && <div className="mt-3 text-cyan-300 text-2xl font-semibold">♪ {current.item.leader}</div>}
-              <div className={`mt-6 font-mono font-black tabular-nums leading-none ${over ? 'text-red-500' : 'text-white'}`} style={{ fontSize: 'clamp(3rem, 12vw, 10rem)' }}>
+              {current.item.leader && (
+                <FitText fill={0.5} maxPx={56} scale={liveShow.currentScale} weight={700} color="#67e8f9" className="mt-2">
+                  ♪ {current.item.leader}
+                </FitText>
+              )}
+              <FitText fill={0.8} maxPx={360} scale={liveShow.currentScale} weight={900} color={over ? '#ef4444' : '#fff'} mono>
                 {mounted ? bigCountdown(remaining) : '—'}
-              </div>
+              </FitText>
               <div className="mt-3 text-zinc-400 text-xl font-mono">
                 {over ? 'over by ' : 'remaining · '}{mounted ? formatDuration(elapsed) : '0:00'} of {formatDuration(allotted)}
               </div>
@@ -724,14 +818,14 @@ function ShowView(p: ViewProps) {
           )}
         </div>
 
-        {/* Next */}
-        <div className="w-full max-w-5xl text-center">
+        {/* Next — upcoming, enlarged */}
+        <div className="w-full max-w-[94vw] text-center">
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Next</div>
-          <div className="text-zinc-300 text-3xl font-bold truncate">
+          <FitText fill={0.75} maxPx={80} scale={liveShow.upcomingScale} weight={700} color="#d4d4d8">
             {ended ? '— End of service —' : next ? (next.item.title || 'Untitled') : '— Last item —'}
-          </div>
+          </FitText>
           {!ended && next && (
-            <div className="text-zinc-600 text-lg font-mono mt-1">
+            <div className="text-zinc-500 text-xl font-mono mt-1">
               {formatDuration(next.item.allottedSecs)}{next.item.leader ? ` · ♪ ${next.item.leader}` : ''}
             </div>
           )}

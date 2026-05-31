@@ -69,11 +69,26 @@ export interface PeopleUiConfig {
   photoScale: number;
 }
 
+/**
+ * Text sizing for the /live/show presenter screen. The show text auto-fits the
+ * window width; these multipliers nudge each zone bigger/smaller on top of the
+ * fit (1 = the auto-fit baseline). Lets the booth dial in readability per TV.
+ */
+export interface LiveShowUiConfig {
+  /** Big pre-service / next-week countdown number. */
+  countdownScale: number;
+  /** On-air current item title + remaining timer. */
+  currentScale: number;
+  /** Previous / next / "first up" upcoming info. */
+  upcomingScale: number;
+}
+
 export interface UiConfig {
   monitor1: MonitorUiConfig;
   monitor2: MonitorUiConfig;
   stage: StageUiConfig;
   people: PeopleUiConfig;
+  liveShow: LiveShowUiConfig;
 }
 
 /** The width the monitor card geometry was originally designed against. */
@@ -88,6 +103,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
     cardOverrides: {},
   },
   people: { photoScale: 1 },
+  liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1 },
 };
 
 /** Section keys usable with the reset action. */

@@ -23,13 +23,14 @@ interface Props {
   stageCards: StageCardRef[];
 }
 
-type TabId = 'monitor1' | 'monitor2' | 'stage' | 'people';
+type TabId = 'monitor1' | 'monitor2' | 'stage' | 'people' | 'liveShow';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'monitor1', label: 'Monitor 1' },
   { id: 'monitor2', label: 'Monitor 2' },
   { id: 'stage',    label: 'Stage Layout' },
   { id: 'people',   label: 'People Photos' },
+  { id: 'liveShow', label: 'Live Show' },
 ];
 
 // ─── Toast ─────────────────────────────────────────────────────────────────────
@@ -273,7 +274,7 @@ export function ConfigClient({ initialConfig, stageCards }: Props) {
 
       {/* Tab bar */}
       <div className="sticky top-[69px] z-10 bg-zinc-950/90 backdrop-blur border-b border-zinc-800 px-6">
-        <div className="max-w-3xl mx-auto flex gap-1 overflow-x-auto">
+        <div className="max-w-3xl mx-auto flex gap-1 overflow-x-auto whitespace-nowrap">
           {TABS.map(t => (
             <button
               key={t.id}
@@ -403,6 +404,38 @@ export function ConfigClient({ initialConfig, stageCards }: Props) {
               <p className="text-zinc-600 text-xs">
                 Applies the same zoom to every person photo on the monitor cards and
                 the stage-layout cards.
+              </p>
+            </div>
+          </Section>
+        )}
+
+        {tab === 'liveShow' && (
+          <Section title="Live Show — Presenter Screen" onReset={() => handleReset('liveShow')}>
+            <div className="flex flex-col gap-6">
+              <Slider
+                label="Countdown size"
+                value={config.liveShow.countdownScale} min={0.5} max={2} step={0.05}
+                defaultValue={DEFAULT_UI_CONFIG.liveShow.countdownScale}
+                onChange={v => commit({ ...config, liveShow: { ...config.liveShow, countdownScale: v } })}
+                format={v => `${v.toFixed(2)}×`}
+              />
+              <Slider
+                label="Current item size"
+                value={config.liveShow.currentScale} min={0.5} max={2} step={0.05}
+                defaultValue={DEFAULT_UI_CONFIG.liveShow.currentScale}
+                onChange={v => commit({ ...config, liveShow: { ...config.liveShow, currentScale: v } })}
+                format={v => `${v.toFixed(2)}×`}
+              />
+              <Slider
+                label="Upcoming info size"
+                value={config.liveShow.upcomingScale} min={0.5} max={2} step={0.05}
+                defaultValue={DEFAULT_UI_CONFIG.liveShow.upcomingScale}
+                onChange={v => commit({ ...config, liveShow: { ...config.liveShow, upcomingScale: v } })}
+                format={v => `${v.toFixed(2)}×`}
+              />
+              <p className="text-zinc-600 text-xs">
+                The <code className="text-cyan-400">/live/show</code> text auto-fits the window width;
+                these nudge each zone bigger or smaller on top of that. Changes apply live.
               </p>
             </div>
           </Section>
