@@ -739,6 +739,22 @@ function ShowScreen({ top, bottom, gap, children }: {
   const chrome = useAutoHideChrome();
   return (
     <div className="relative min-h-screen bg-black text-white overflow-hidden" style={{ cursor: chrome ? 'auto' : 'none' }}>
+      {/* Mosaic background — same tile art as the monitor boards, blurred and
+          darkened so the centered text stays legible. Scaled past the edges so
+          the blur doesn't reveal a soft border. */}
+      <div
+        className="absolute pointer-events-none"
+        style={{
+          inset: '-40px',
+          backgroundImage: "url('/background/LEFT SCREEN.png')",
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          filter: 'blur(22px) brightness(0.4)',
+          transform: 'scale(1.08)',
+        }}
+      />
+      {/* Extra darkening veil for consistent contrast. */}
+      <div className="absolute inset-0 pointer-events-none bg-black/40" />
       <div
         className="absolute inset-0 flex flex-col items-center justify-center text-center px-[3vw] py-6 w-full"
         style={gap ? { gap } : undefined}

@@ -47,6 +47,9 @@ export function NavBar() {
   if (pathname.startsWith('/monitor') || pathname.startsWith('/mic-check')) return null;
   if (pathname === '/stage-plot-front' || pathname === '/stage-plot-back') return null;
   if (pathname === '/matrix' || (pathname.startsWith('/matrix/') && !pathname.startsWith('/matrix/admin'))) return null;
+  // The live SHOW screen is a clean projected output — no chrome. (The operator
+  // view at /live keeps the nav.)
+  if (pathname.startsWith('/live/show')) return null;
 
   if (productionMode) {
     return (
