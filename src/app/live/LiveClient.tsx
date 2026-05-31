@@ -247,7 +247,7 @@ export function LiveClient({
         });
       });
 
-      socket.on('live:update', (incoming: LivePlan) => {
+      if (!demo) socket.on('live:update', (incoming: LivePlan) => {
         if (savingRef.current) return;
         setPlan(incoming);
       });
