@@ -14,7 +14,7 @@ import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { SERVICE_TIMES, localHHMM } from '@/config/serviceTimes';
 import { fetchPcoLivePlan, type PcoLivePlan } from './pcoPlan';
-import { readRuntime, runtimeStartsFor } from './runtimeStore';
+import { readRuntime, runtimeStateFor } from './runtimeStore';
 import { readSamplePlan } from './store';
 import type { LivePlan, PlanItem, ServiceRun } from './types';
 
@@ -45,6 +45,8 @@ async function assembleFromPco(
     title: it.title,
     allottedSecs: it.lengthSeconds,
     header: it.header ?? undefined,
+    leader: it.leader ?? undefined,
+    note: it.notes ?? undefined,
     itemType: it.itemType,
     sequence: it.sequence,
   }));
@@ -68,12 +70,15 @@ async function assembleFromPco(
       .map(it => it.id);
     if (itemIds.length === 0) itemIds = ordered.map(it => it.id);
 
+    const state = runtimeStateFor(runtime, planId, svc.id);
     runs[svc.id] = {
       id: svc.id,
       label: svc.label,
       scheduledStartIso: match?.startsAt,
       itemIds,
-      actualStarts: runtimeStartsFor(runtime, planId, svc.id),
+      actualStarts: state.actualStarts,
+      skippedIds: state.skippedIds,
+      ...(state.endedAtIso ? { endedAtIso: state.endedAtIso } : {}),
     };
   }
 
@@ -87,10 +92,13 @@ async function assembleFromSample(): Promise<LivePlan> {
   const allIds = sample.planData.map(p => p.id);
   const runs: Record<string, ServiceRun> = {};
   for (const [id, run] of Object.entries(sample.runs)) {
+    const state = runtimeStateFor(runtime, sample.planId, id);
     runs[id] = {
       ...run,
       itemIds: run.itemIds && run.itemIds.length > 0 ? run.itemIds : allIds,
-      actualStarts: runtimeStartsFor(runtime, sample.planId, id),
+      actualStarts: state.actualStarts,
+      skippedIds: state.skippedIds,
+      ...(state.endedAtIso ? { endedAtIso: state.endedAtIso } : {}),
     };
   }
   return { ...sample, runs };

@@ -4,7 +4,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import * as pcoLogger from '@/lib/pcoApiLogger';
 import { withPcoSlot } from '@/lib/pcoConcurrency';
-import { assertPcoAllowed, shouldSuppressPco } from '@/lib/pcoBlackout';
+import { assertPcoAllowed, shouldSuppressPco, runManualPco } from '@/lib/pcoBlackout';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -563,13 +563,17 @@ export async function fetchMatrixPlans(count: number): Promise<DashboardPlan[]> 
   const expiresAt = cache.expiresAt.get(count) ?? 0;
   if (cached && now < expiresAt) return cached;
 
-  // Sunday quiet window — serve stale cache (or empty), never call PCO.
-  if (shouldSuppressPco()) return cached ?? [];
+  // Sunday quiet window — serve stale cache without calling PCO. But on a COLD
+  // cache (e.g. server restarted mid-service) we have nothing to show, so allow a
+  // one-time real load through the blackout via runManualPco. The cache + lock
+  // below make this a single fetch; the 60s TTL then serves everyone from cache,
+  // so we never poll PCO through the service. (Mirrors fetchPcoLivePlan.)
+  if (shouldSuppressPco() && cached) return cached;
 
   const existing = cache.lock.get(count);
   if (existing) return existing;
 
-  const promise = buildMatrixPlans(count)
+  const promise = runManualPco(() => buildMatrixPlans(count))
     .then((data) => {
       cache.data.set(count, data);
       cache.expiresAt.set(count, Date.now() + CACHE_TTL_MS);
@@ -592,8 +596,9 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
   if (cache.specialData && now < cache.specialExpiresAt) return cache.specialData;
   if (cache.specialLock) return cache.specialLock;
 
-  // Sunday quiet window — serve stale cache (or empty), never call PCO.
-  if (shouldSuppressPco()) return cache.specialData ?? [];
+  // Sunday quiet window — serve stale cache without calling PCO. Cold cache
+  // during the service still gets a one-time real load (see fetchMatrixPlans).
+  if (shouldSuppressPco() && cache.specialData) return cache.specialData;
 
   const appId = process.env.PCO_APP_ID;
   const secret = process.env.PCO_SECRET;
@@ -601,7 +606,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
     Authorization: `Basic ${Buffer.from(`${appId}:${secret}`).toString('base64')}`,
   };
 
-  cache.specialLock = Promise.all(
+  cache.specialLock = runManualPco(() => Promise.all(
     SPECIAL_SERVICE_IDS.map(async (id) => {
       try {
         const planRes = await pcoFetch(
@@ -636,7 +641,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
         return { id, exists: false, date: 'ERROR', items: [] };
       }
     })
-  ).then((data) => {
+  )).then((data) => {
     cache.specialData = data;
     cache.specialExpiresAt = Date.now() + CACHE_TTL_MS;
     cache.specialLock = null;

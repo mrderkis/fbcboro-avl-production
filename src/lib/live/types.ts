@@ -24,8 +24,10 @@ export interface PlanItem {
   allottedSecs: number;
   /** Optional section grouping label (e.g. "Pre-Service", "Message"). */
   header?: string;
-  /** Optional free-form note shown to the operator. */
+  /** Optional free-form note shown to the operator (PCO item description). */
   note?: string;
+  /** Song leader / responsible person, parsed from the PCO item description. */
+  leader?: string;
   /** PCO item_type, when sourced from PCO ('song' | 'header' | 'item' | 'media'). */
   itemType?: string;
   /** PCO sequence number, when available. */
@@ -54,6 +56,20 @@ export interface ServiceRun {
   itemIds: string[];
   /** When each item actually began. The only field mutated during a service. */
   actualStarts: ActualStarts;
+  /** Ids the operator explicitly marked SKIPPED (won't be cued or counted). */
+  skippedIds: string[];
+  /** ISO timestamp when the service was ended (locks the final time). */
+  endedAtIso?: string;
+}
+
+/**
+ * The full mutable runtime state of one service run — everything the operator
+ * can change. Persisted by runtimeStore and passed to saveRunAction as a unit.
+ */
+export interface RunState {
+  actualStarts: ActualStarts;
+  skippedIds: string[];
+  endedAtIso?: string;
 }
 
 /** The full assembled document. */
@@ -99,6 +115,12 @@ export interface ComputedRow {
   varianceSecs: number | null;
   /** now − actualStart for the current item only; null otherwise. */
   elapsedSecs: number | null;
+  /**
+   * How long this item ACTUALLY ran, in seconds: for a finished item, the gap
+   * until the next started item began; for the current item, the live elapsed
+   * (frozen at the end time if the service has ended). null if never started.
+   */
+  actualDurationSecs: number | null;
   status: ItemStatus;
 }
 
@@ -115,9 +137,13 @@ export interface ServiceComputation {
   totalAllottedSecs: number;
   /** How many items have an actual start. */
   startedCount: number;
-  /** Count of cueable items (excludes headers) — the "X of N" denominator. */
+  /** Count of cueable items (excludes headers AND skipped) — the "X of N" denom. */
   cueableCount: number;
-  /** Projected end (epoch ms) of the last item, or null if uncomputable. */
+  /** Whether the service has been ended (time locked). */
+  ended: boolean;
+  /** Locked end time (epoch ms) if ended; else null. */
+  endedAtMs: number | null;
+  /** Projected end (epoch ms): the locked end if ended, else the live estimate. */
   projectedEndMs: number | null;
 }
 
@@ -127,4 +153,8 @@ export interface ComputeOptions {
   nowMs: number;
   /** Scheduled service start (epoch ms) used as the pre-start baseline anchor. */
   scheduledStartMs?: number | null;
+  /** Ids explicitly skipped — excluded from advance, counts, and projection. */
+  skippedIds?: readonly string[];
+  /** Locked end time (epoch ms) if the service has ended. */
+  endedAtMs?: number | null;
 }

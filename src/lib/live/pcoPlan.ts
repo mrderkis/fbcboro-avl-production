@@ -32,6 +32,10 @@ export interface PcoLiveItem {
   itemType: 'song' | 'header' | 'item' | 'media';
   /** Section header this item falls under (nearest preceding header), or null. */
   header: string | null;
+  /** Song leader / responsible person parsed from the description, or null. */
+  leader: string | null;
+  /** Item notes (PCO description, with any `<leader>` tag stripped), or null. */
+  notes: string | null;
   /** PCO item length in seconds (0 when unset, e.g. most headers). */
   lengthSeconds: number;
   /**
@@ -68,6 +72,7 @@ interface RawItem {
     sequence: number | null;
     item_type: string | null;
     length: number | null;
+    description: string | null;
   };
   relationships?: {
     item_times?: RawToMany;
@@ -114,6 +119,25 @@ function mapItemType(raw: string | null): PcoLiveItem['itemType'] {
   return raw === 'song' ? 'song' : raw === 'header' ? 'header' : raw === 'media' ? 'media' : 'item';
 }
 
+/**
+ * Parse a PCO item description into { leader, notes }. The app's convention
+ * (same as data-pool song assignments) tags the responsible person in angle
+ * brackets, e.g. "<Jeff Brazell - Lead>". The leader is the name before " - ";
+ * notes are whatever remains once the tag is removed.
+ */
+function parseLeaderAndNotes(description: string | null): { leader: string | null; notes: string | null } {
+  const raw = (description ?? '').trim();
+  if (!raw) return { leader: null, notes: null };
+  const tag = /<([^>]+)>/.exec(raw);
+  let leader: string | null = null;
+  if (tag?.[1]) {
+    const inner = tag[1].trim();
+    leader = (inner.split(/\s+-\s+/)[0] ?? inner).trim() || null;
+  }
+  const notes = raw.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() || null;
+  return { leader, notes };
+}
+
 async function fetchItems(planId: string): Promise<PcoLiveItem[]> {
   const items: PcoLiveItem[] = [];
   let lastHeader: string | null = null;
@@ -152,12 +176,15 @@ async function fetchItems(planId: string): Promise<PcoLiveItem[]> {
         appearsAt = ids.length > 0 || itemTimeById.size > 0 ? ids : null;
       }
 
+      const { leader, notes } = parseLeaderAndNotes(raw.attributes.description);
       items.push({
         id: raw.id,
         title: raw.attributes.title ?? '',
         sequence: raw.attributes.sequence ?? 0,
         itemType,
         header: itemType === 'header' ? null : lastHeader,
+        leader,
+        notes,
         lengthSeconds: typeof raw.attributes.length === 'number' ? raw.attributes.length : 0,
         appearsAtPlanTimeIds: appearsAt,
       });

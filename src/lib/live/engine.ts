@@ -51,18 +51,36 @@ export function isCueable(item: PlanItem): boolean {
   return item.itemType !== 'header';
 }
 
-/** First cueable index strictly after `fromIndex` (use -1 to scan from start), or -1. */
-export function nextCueableIndex(planData: readonly PlanItem[], fromIndex: number): number {
+/** True if an item can be advanced to: cueable AND not explicitly skipped. */
+function isAdvanceable(item: PlanItem, skipped: ReadonlySet<string>): boolean {
+  return isCueable(item) && !skipped.has(item.id);
+}
+
+/**
+ * First advanceable index strictly after `fromIndex` (use -1 to scan from start),
+ * or -1. Skips section headers and any explicitly-skipped items.
+ */
+export function nextCueableIndex(
+  planData: readonly PlanItem[],
+  fromIndex: number,
+  skippedIds: readonly string[] = [],
+): number {
+  const skip = new Set(skippedIds);
   for (let i = Math.max(-1, fromIndex) + 1; i < planData.length; i++) {
-    if (isCueable(planData[i]!)) return i;
+    if (isAdvanceable(planData[i]!, skip)) return i;
   }
   return -1;
 }
 
-/** First cueable index strictly before `fromIndex`, or -1. */
-export function prevCueableIndex(planData: readonly PlanItem[], fromIndex: number): number {
+/** First advanceable index strictly before `fromIndex`, or -1. */
+export function prevCueableIndex(
+  planData: readonly PlanItem[],
+  fromIndex: number,
+  skippedIds: readonly string[] = [],
+): number {
+  const skip = new Set(skippedIds);
   for (let i = Math.min(fromIndex, planData.length) - 1; i >= 0; i--) {
-    if (isCueable(planData[i]!)) return i;
+    if (isAdvanceable(planData[i]!, skip)) return i;
   }
   return -1;
 }
@@ -106,8 +124,9 @@ export function nextCue(
   actualStarts: ActualStarts,
   planData: readonly PlanItem[],
   nowMs: number,
+  skippedIds: readonly string[] = [],
 ): ActualStarts {
-  const ni = nextCueableIndex(planData, findCurrentIndex(planData, actualStarts));
+  const ni = nextCueableIndex(planData, findCurrentIndex(planData, actualStarts), skippedIds);
   const target = ni >= 0 ? planData[ni] : undefined;
   if (!target) return actualStarts;
   return { ...actualStarts, [target.id]: new Date(nowMs).toISOString() };
@@ -178,6 +197,32 @@ export function resetRun(): ActualStarts {
   return {};
 }
 
+// ─── Skip + end mutators (pure) ──────────────────────────────────────────────────
+
+/**
+ * Toggle an item's SKIPPED flag. Skipped items render struck-through, are never
+ * cued by Next, and drop out of the "X of N" count and the end projection. Also
+ * clears any actual-start the item had (skipping un-cues it).
+ */
+export function toggleSkip(
+  skippedIds: readonly string[],
+  itemId: string,
+): string[] {
+  return skippedIds.includes(itemId)
+    ? skippedIds.filter(id => id !== itemId)
+    : [...skippedIds, itemId];
+}
+
+/** Whether hitting Next would END the service (no advanceable item remains). */
+export function isLastCue(
+  actualStarts: ActualStarts,
+  planData: readonly PlanItem[],
+  skippedIds: readonly string[] = [],
+): boolean {
+  const cur = findCurrentIndex(planData, actualStarts);
+  return cur >= 0 && nextCueableIndex(planData, cur, skippedIds) < 0;
+}
+
 // ─── Dynamic drift calculation (pure) ───────────────────────────────────────────
 
 /**
@@ -191,6 +236,11 @@ export function computeService(
 ): ServiceComputation {
   const { nowMs } = opts;
   const scheduledStartMs = opts.scheduledStartMs ?? null;
+  const skip = new Set(opts.skippedIds ?? []);
+  const endedAtMs = opts.endedAtMs ?? null;
+  const ended = endedAtMs !== null;
+  // When ended, the clock that "now" represents for live counters is frozen.
+  const liveNowMs = endedAtMs ?? nowMs;
 
   const actuals: (number | null)[] = planData.map(item => parseIso(actualStarts[item.id]));
   const currentIndex = findCurrentIndex(planData, actualStarts);
@@ -236,22 +286,38 @@ export function computeService(
         : null;
 
     const cueable = isCueable(item);
+    const isSkipped = skip.has(item.id);
 
     const status: ItemStatus =
       !cueable
         ? 'header'
-        : actualStartMs !== null
-          ? i === currentIndex
-            ? 'current'
-            : 'done'
-          : currentIndex >= 0 && i < currentIndex
-            ? 'skipped'
-            : 'upcoming';
+        : isSkipped
+          ? 'skipped'
+          : actualStartMs !== null
+            ? i === currentIndex
+              ? 'current'
+              : 'done'
+            : currentIndex >= 0 && i < currentIndex
+              ? 'skipped'
+              : 'upcoming';
 
     const elapsedSecs =
       i === currentIndex && actualStartMs !== null
-        ? Math.max(0, Math.round((nowMs - actualStartMs) / MS))
+        ? Math.max(0, Math.round((liveNowMs - actualStartMs) / MS))
         : null;
+
+    // Actual run length: gap until the next STARTED item, or (for the latest
+    // started item) until now / the locked end time.
+    let actualDurationSecs: number | null = null;
+    if (actualStartMs !== null) {
+      let nextStartedMs: number | null = null;
+      for (let j = i + 1; j < actuals.length; j++) {
+        const a = actuals[j];
+        if (a !== null && a !== undefined) { nextStartedMs = a; break; }
+      }
+      const endRef = nextStartedMs ?? liveNowMs;
+      actualDurationSecs = Math.max(0, Math.round((endRef - actualStartMs) / MS));
+    }
 
     const displayStartMs =
       actualStartMs ?? (status === 'upcoming' ? projectedStartMs : expectedStartMs);
@@ -266,6 +332,7 @@ export function computeService(
       displayStartMs,
       varianceSecs,
       elapsedSecs,
+      actualDurationSecs,
       status,
     };
   });
@@ -274,20 +341,30 @@ export function computeService(
   const serviceDriftSecs = currentRow?.varianceSecs ?? 0;
 
   const totalAllottedSecs = planData.reduce((sum, it) => sum + it.allottedSecs, 0);
+  const skippedAllottedSecs = planData.reduce<number>(
+    (n, it) => (skip.has(it.id) ? n + it.allottedSecs : n), 0);
   const startedCount = actuals.reduce<number>((n, a) => (a !== null ? n + 1 : n), 0);
-  const cueableCount = planData.reduce<number>((n, it) => (isCueable(it) ? n + 1 : n), 0);
+  const cueableCount = planData.reduce<number>(
+    (n, it) => (isCueable(it) && !skip.has(it.id) ? n + 1 : n), 0);
 
-  // Projected end = projection anchor + total allotted across the whole plan.
-  const projectedEndMs = projRef !== null ? projRef + totalAllottedSecs * MS : null;
+  // Projected end: locked actual end if the service has ended; otherwise the
+  // projection anchor + remaining allotted (skipped items removed).
+  const projectedEndMs = ended
+    ? endedAtMs
+    : projRef !== null
+      ? projRef + (totalAllottedSecs - skippedAllottedSecs) * MS
+      : null;
 
   return {
     rows,
     currentIndex,
-    nextCueableIndex: nextCueableIndex(planData, currentIndex),
+    nextCueableIndex: nextCueableIndex(planData, currentIndex, opts.skippedIds ?? []),
     serviceDriftSecs,
     totalAllottedSecs,
     startedCount,
     cueableCount,
+    ended,
+    endedAtMs,
     projectedEndMs,
   };
 }
