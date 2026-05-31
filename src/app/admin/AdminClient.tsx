@@ -427,7 +427,7 @@ export function AdminClient({ initial, lastSynced }: Props) {
             const unassigned = ALL_RF_KEYS.filter(k => !assigned.has(k));
             return unassigned.length > 0 ? (
               <p className="text-amber-500 text-xs mt-3">
-                Unassigned (won't appear on either screen): {unassigned.join(', ')}
+                Unassigned (won&apos;t appear on either screen): {unassigned.join(', ')}
               </p>
             ) : null;
           })()}
