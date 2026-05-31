@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { saveRunAction, loadLivePlanAction } from '@/app/actions/live';
 import {
@@ -260,7 +260,7 @@ export function LiveClient({
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
-  }, []);
+  }, [demo]);
 
   // Slow refresh of the PCO-derived plan (server-cached 5 min, good-citizen).
   useEffect(() => {
@@ -680,7 +680,7 @@ function ShowHeader({ p, mounted, nowMs }: { p: ViewProps; mounted: boolean; now
   const drift = p.comp.serviceDriftSecs;
   const driftCls = drift > 0 ? 'text-red-400' : drift < 0 ? 'text-emerald-400' : 'text-zinc-500';
   return (
-    <header className="flex items-center justify-between px-8 py-4 border-b border-white/10">
+    <header className="flex items-center justify-between px-8 py-3 bg-black/70 backdrop-blur border-b border-white/10">
       <div className="flex items-center gap-4">
         <RunTabs plan={p.plan} runIds={p.runIds} activeRunId={p.activeRunId} onSelectRun={p.onSelectRun} big />
         {p.demo && <span className="text-amber-300 text-xs font-bold uppercase tracking-widest border border-amber-700/60 bg-amber-900/30 rounded-md px-2 py-1">Demo</span>}
@@ -702,6 +702,63 @@ function ShowHeader({ p, mounted, nowMs }: { p: ViewProps; mounted: boolean; now
   );
 }
 
+/** Auto-hide chrome (header/controls) after idle, like a video player. */
+function useAutoHideChrome(idleMs = 2500): boolean {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const arm = () => { clearTimeout(t); t = setTimeout(() => setVisible(false), idleMs); };
+    const show = () => { setVisible(true); arm(); };
+    arm(); // start the hide timer without a synchronous setState
+    window.addEventListener('pointermove', show);
+    window.addEventListener('pointerdown', show);
+    window.addEventListener('keydown', show);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointermove', show);
+      window.removeEventListener('pointerdown', show);
+      window.removeEventListener('keydown', show);
+    };
+  }, [idleMs]);
+  return visible;
+}
+
+/**
+ * Fullscreen show frame: centered content filling the WHOLE screen, with the
+ * header + controls as auto-hiding overlays — so by default there's no nav or
+ * header, just the centered content. The chrome fades in on pointer/key
+ * activity and hides after idle; the cursor hides with it for a clean
+ * projected/display output.
+ */
+function ShowScreen({ top, bottom, gap, children }: {
+  top?: ReactNode;
+  bottom?: ReactNode;
+  gap?: string;
+  children: ReactNode;
+}) {
+  const chrome = useAutoHideChrome();
+  return (
+    <div className="relative min-h-screen bg-black text-white overflow-hidden" style={{ cursor: chrome ? 'auto' : 'none' }}>
+      <div
+        className="absolute inset-0 flex flex-col items-center justify-center text-center px-[3vw] py-6 w-full"
+        style={gap ? { gap } : undefined}
+      >
+        {children}
+      </div>
+      {top && (
+        <div className={`absolute top-0 inset-x-0 z-10 transition-opacity duration-500 ${chrome ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+          {top}
+        </div>
+      )}
+      {bottom && (
+        <div className={`absolute bottom-0 inset-x-0 z-10 transition-opacity duration-500 ${chrome ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+          <div className="bg-gradient-to-t from-black via-black/85 to-transparent pt-10">{bottom}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Pre-service / next-week countdown screen for the show view. */
 function ShowCountdown(p: ViewProps) {
   const { run, comp, nowMs, mounted, countdownToMs, showPhase, liveShow } = p;
@@ -711,44 +768,42 @@ function ShowCountdown(p: ViewProps) {
   const firstItem = comp.rows.find(r => r.cueable && r.status !== 'skipped') ?? null;
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
-      <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
-      <main className="flex-1 flex flex-col items-center justify-center px-[4vw] text-center w-full">
-        <div className="text-zinc-500 uppercase tracking-[0.4em] mb-3" style={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.6rem)' }}>
-          {nextWeek ? 'Next Service' : 'Service Starts In'}
-        </div>
-        {/* Service label — fits width, scaled by upcoming knob. */}
-        <FitText fill={0.7} maxPx={120} scale={liveShow.upcomingScale} weight={900} color="#fff" className="mb-2">
-          {run.label}
-        </FitText>
-        {countdownToMs !== null && (
-          <div className="text-zinc-400 font-mono mb-6" style={{ fontSize: 'clamp(1.2rem, 3vw, 2.4rem)' }}>
-            {nextWeek ? formatDayDate(countdownToMs) : formatClock(countdownToMs)}
-          </div>
-        )}
-        {/* The big countdown — always fits the window width (no more squinting). */}
-        <FitText fill={0.92} maxPx={520} scale={liveShow.countdownScale} weight={900} color="#22d3ee" mono>
-          {mounted && secsLeft !== null ? formatLongCountdown(secsLeft) : '—'}
-        </FitText>
-        {!nextWeek && firstItem && (
-          <div className="mt-10 w-full max-w-[90vw]">
-            <div className="text-zinc-600 uppercase tracking-[0.3em] mb-1" style={{ fontSize: 'clamp(0.8rem, 1.6vw, 1.2rem)' }}>First up</div>
-            <FitText fill={0.8} maxPx={90} scale={liveShow.upcomingScale} weight={700} color="#e4e4e7">
-              {firstItem.item.title || 'Untitled'}
-              {firstItem.item.leader ? `  ·  ♪ ${firstItem.item.leader}` : ''}
-            </FitText>
-          </div>
-        )}
-      </main>
-      {/* Operator can still arm/start the upcoming service from the show transport. */}
-      {!nextWeek && (
-        <footer className="px-8 py-5 border-t border-white/10 flex justify-center">
+    <ShowScreen
+      top={<ShowHeader p={p} mounted={mounted} nowMs={nowMs} />}
+      bottom={!nextWeek ? (
+        <div className="px-8 py-5 flex justify-center">
           <button onClick={p.onNext} className="px-10 py-5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-2xl transition-colors">
             Start {run.label} →
           </button>
-        </footer>
+        </div>
+      ) : undefined}
+    >
+      <div className="text-zinc-500 uppercase tracking-[0.4em] mb-3" style={{ fontSize: 'clamp(0.9rem, 2.2vw, 1.6rem)' }}>
+        {nextWeek ? 'Next Service' : 'Service Starts In'}
+      </div>
+      {/* Service label — fits width, scaled by upcoming knob. */}
+      <FitText fill={0.7} maxPx={120} scale={liveShow.upcomingScale} weight={900} color="#fff" className="mb-2">
+        {run.label}
+      </FitText>
+      {countdownToMs !== null && (
+        <div className="text-zinc-400 font-mono mb-6" style={{ fontSize: 'clamp(1.2rem, 3vw, 2.4rem)' }}>
+          {nextWeek ? formatDayDate(countdownToMs) : formatClock(countdownToMs)}
+        </div>
       )}
-    </div>
+      {/* The big countdown — always fits the window width (no more squinting). */}
+      <FitText fill={0.92} maxPx={520} scale={liveShow.countdownScale} weight={900} color="#22d3ee" mono>
+        {mounted && secsLeft !== null ? formatLongCountdown(secsLeft) : '—'}
+      </FitText>
+      {!nextWeek && firstItem && (
+        <div className="mt-10 w-full max-w-[90vw]">
+          <div className="text-zinc-600 uppercase tracking-[0.3em] mb-1" style={{ fontSize: 'clamp(0.8rem, 1.6vw, 1.2rem)' }}>First up</div>
+          <FitText fill={0.8} maxPx={90} scale={liveShow.upcomingScale} weight={700} color="#e4e4e7">
+            {firstItem.item.title || 'Untitled'}
+            {firstItem.item.leader ? `  ·  ♪ ${firstItem.item.leader}` : ''}
+          </FitText>
+        </div>
+      )}
+    </ShowScreen>
   );
 }
 
@@ -779,10 +834,40 @@ function ShowView(p: ViewProps) {
   const willEnd = !ended && idx >= 0 && comp.nextCueableIndex < 0;
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
-      <ShowHeader p={p} mounted={mounted} nowMs={nowMs} />
-
-      <main className="flex-1 flex flex-col items-center justify-center px-[3vw] py-5 w-full" style={{ gap: `${1.25 * liveShow.gapScale}rem` }}>
+    <ShowScreen
+      top={<ShowHeader p={p} mounted={mounted} nowMs={nowMs} />}
+      gap={`${1.25 * liveShow.gapScale}rem`}
+      bottom={
+        <div className="px-6 py-4 flex flex-col gap-3">
+          {/* Transport — advance directly from the show view */}
+          <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
+            <button onClick={p.onBack} className="flex-1 py-5 rounded-2xl bg-white/5 border border-white/10 text-white font-semibold text-xl hover:bg-white/10 transition-colors">
+              {ended ? '↩ Reopen' : '← Back'}
+            </button>
+            {!ended && idx >= 0 && !willEnd && (
+              <button onClick={p.onSkipNext} className="px-6 py-5 rounded-2xl bg-amber-900/50 border border-amber-700/50 text-amber-200 font-semibold text-lg hover:bg-amber-900 transition-colors">Skip next</button>
+            )}
+            <button onClick={p.onNext} disabled={ended} className={`flex-[2] py-5 rounded-2xl text-white font-black text-2xl disabled:opacity-30 transition-colors ${willEnd ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-cyan-600 hover:bg-cyan-500'}`}>
+              {ended ? 'Ended' : idx < 0 ? 'Start →' : willEnd ? 'End ⏹' : 'Next →'}
+            </button>
+          </div>
+          <div className="w-full max-w-3xl mx-auto flex items-center justify-between text-center">
+            <div>
+              <div className="text-zinc-600 text-xs uppercase tracking-widest">Service total</div>
+              <div className="font-mono text-xl font-bold tabular-nums">{formatDuration(comp.totalAllottedSecs)}</div>
+            </div>
+            <div>
+              <div className="text-zinc-600 text-xs uppercase tracking-widest">Items done</div>
+              <div className="font-mono text-xl font-bold tabular-nums">{comp.startedCount} / {comp.cueableCount}</div>
+            </div>
+            <div>
+              <div className="text-zinc-600 text-xs uppercase tracking-widest">{ended ? 'Ended' : 'Projected end'}</div>
+              <div className="font-mono text-xl font-bold tabular-nums">{comp.projectedEndMs !== null ? formatClock(comp.projectedEndMs) : '—'}</div>
+            </div>
+          </div>
+        </div>
+      }
+    >
         {/* Previous */}
         <div className="w-full max-w-[94vw] text-center">
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Previous</div>
@@ -838,34 +923,6 @@ function ShowView(p: ViewProps) {
           )}
         </div>
 
-        {/* Transport — advance directly from the show view */}
-        <div className="w-full max-w-3xl flex items-center gap-3 mt-2">
-          <button onClick={p.onBack} className="flex-1 py-5 rounded-2xl bg-white/5 border border-white/10 text-white font-semibold text-xl hover:bg-white/10 transition-colors">
-            {ended ? '↩ Reopen' : '← Back'}
-          </button>
-          {!ended && idx >= 0 && !willEnd && (
-            <button onClick={p.onSkipNext} className="px-6 py-5 rounded-2xl bg-amber-900/50 border border-amber-700/50 text-amber-200 font-semibold text-lg hover:bg-amber-900 transition-colors">Skip next</button>
-          )}
-          <button onClick={p.onNext} disabled={ended} className={`flex-[2] py-5 rounded-2xl text-white font-black text-2xl disabled:opacity-30 transition-colors ${willEnd ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-cyan-600 hover:bg-cyan-500'}`}>
-            {ended ? 'Ended' : idx < 0 ? 'Start →' : willEnd ? 'End ⏹' : 'Next →'}
-          </button>
-        </div>
-      </main>
-
-      <footer className="px-8 py-4 border-t border-white/10 flex items-center justify-between text-center">
-        <div>
-          <div className="text-zinc-600 text-xs uppercase tracking-widest">Service total</div>
-          <div className="font-mono text-xl font-bold tabular-nums">{formatDuration(comp.totalAllottedSecs)}</div>
-        </div>
-        <div>
-          <div className="text-zinc-600 text-xs uppercase tracking-widest">Items done</div>
-          <div className="font-mono text-xl font-bold tabular-nums">{comp.startedCount} / {comp.cueableCount}</div>
-        </div>
-        <div>
-          <div className="text-zinc-600 text-xs uppercase tracking-widest">{ended ? 'Ended' : 'Projected end'}</div>
-          <div className="font-mono text-xl font-bold tabular-nums">{comp.projectedEndMs !== null ? formatClock(comp.projectedEndMs) : '—'}</div>
-        </div>
-      </footer>
-    </div>
+    </ShowScreen>
   );
 }
