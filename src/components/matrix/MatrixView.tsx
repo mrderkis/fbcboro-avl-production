@@ -228,8 +228,8 @@ export default function MatrixView({
             key={item.id}
             className={`${BRAND_THEME.typography.setlist} ${BRAND_THEME.layout.setlistSlotHeight} font-bold leading-tight px-2 py-0.5 rounded flex items-center justify-between border shadow-sm ${
               isPl
-                ? 'animate-song-pulse bg-[#E5B429] text-black border-yellow-700'
-                : 'bg-[#57AAC1] text-white border-blue-800'
+                ? 'animate-song-pulse bg-[#E5B429] text-[#10313A] border-yellow-700'
+                : 'bg-[#57AAC1] text-[#10313A] border-blue-800'
             }`}
           >
             <span className="truncate uppercase flex-1">{title}</span>

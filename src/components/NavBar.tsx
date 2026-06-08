@@ -5,7 +5,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const NAV_LINKS = [
+  { href: '/live',               label: 'LIVE'       },
+  { href: '/live/show',          label: 'SHOW'       },
   { href: '/micboard',           label: 'MICBOARD'   },
+  { href: '/monitor1',           label: 'MON 1'      },
+  { href: '/monitor2',           label: 'MON 2'      },
   { href: '/stage-plot',         label: 'STAGE PLOT' },
   { href: '/mic-check',          label: 'MIC CHECK'  },
   { href: '/matrix',             label: 'MATRIX'     },
@@ -13,6 +17,7 @@ const NAV_LINKS = [
   { href: '/matrix/production',  label: 'PRODUCTION' },
   { href: '/matrix/broadcast',   label: 'BROADCAST'  },
   { href: '/matrix/admin',       label: 'DISPLAYS'   },
+  { href: '/config',             label: 'CONFIG'     },
   { href: '/admin',              label: 'ADMIN'      },
 ];
 
