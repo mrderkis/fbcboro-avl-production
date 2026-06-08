@@ -176,17 +176,28 @@ function PlanCard({
 
 // ─── Main ────────────────────────────────────────────────────────────────────────
 
-export function PlansClient({ initialRuntime }: { initialRuntime: LiveRuntime }) {
+export function PlansClient({
+  initialRuntime, currentPlanId,
+}: {
+  initialRuntime: LiveRuntime;
+  /** Authoritative current plan id from data-pool.json (page-resolved). */
+  currentPlanId: string;
+}) {
   const [runtime, setRuntime] = useState<LiveRuntime>(initialRuntime);
   const [busy, startTransition] = useTransition();
   const [showPrevious, setShowPrevious] = useState(false);
 
   const { current, previous } = useMemo(() => {
     const list = Object.values(runtime.plans).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
-    const cur = list.find(p => p.planId === runtime.currentPlanId) ?? list[0];
+    // Prefer the page-resolved current id; fall back to the runtime file, then to
+    // the most-recently-updated plan.
+    const cur =
+      list.find(p => p.planId === currentPlanId) ??
+      list.find(p => p.planId === runtime.currentPlanId) ??
+      list[0];
     const prev = list.filter(p => p.planId !== cur?.planId);
     return { current: cur, previous: prev };
-  }, [runtime]);
+  }, [runtime, currentPlanId]);
 
   const onToggleHidden = useCallback((planId: string, svcId: string, hidden: boolean) => {
     startTransition(async () => {
