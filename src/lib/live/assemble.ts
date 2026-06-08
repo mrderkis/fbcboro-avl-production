@@ -14,20 +14,41 @@ import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { SERVICE_TIMES, localHHMM } from '@/config/serviceTimes';
 import { fetchPcoLivePlan, type PcoLivePlan } from './pcoPlan';
-import { readRuntime, runtimeStateFor } from './runtimeStore';
+import { readRuntime, runtimeStateFor, snapshotPlanStructure, hiddenServiceIdsFor } from './runtimeStore';
 import { readSamplePlan } from './store';
 import type { LivePlan, PlanItem, ServiceRun } from './types';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 
 /** Read the current plan id/title/date from the already-synced data pool. */
-export async function readCurrentPlanMeta(): Promise<{ planId: string; title: string }> {
+export async function readCurrentPlanMeta(): Promise<{ planId: string; title: string; date?: string }> {
   try {
     const pool = JSON.parse(await readFile(DATA_POOL_PATH, 'utf-8')) as Partial<DataPool>;
-    return { planId: pool.planId ?? '', title: pool.planTitle ?? 'Service' };
+    return { planId: pool.planId ?? '', title: pool.planTitle ?? 'Service', date: pool.planDate };
   } catch {
     return { planId: '', title: 'Service' };
   }
+}
+
+/** Persist a structure snapshot of the assembled plan to the archive (no PCO). */
+async function archiveSnapshot(plan: LivePlan, date?: string): Promise<void> {
+  try {
+    await snapshotPlanStructure({
+      planId: plan.planId,
+      title: plan.title,
+      date,
+      items: plan.planData.map(i => ({
+        id: i.id, title: i.title, allottedSecs: i.allottedSecs,
+        ...(i.header ? { header: i.header } : {}),
+        ...(i.itemType ? { itemType: i.itemType } : {}),
+      })),
+      services: Object.values(plan.runs).map(r => ({
+        id: r.id, label: r.label,
+        ...(r.scheduledStartIso ? { scheduledStartIso: r.scheduledStartIso } : {}),
+        itemIds: r.itemIds,
+      })),
+    });
+  } catch { /* best-effort archive */ }
 }
 
 /** Build LivePlan from a fetched PCO plan + stored cues. */
@@ -52,8 +73,10 @@ async function assembleFromPco(
   }));
 
   // Map each configured service time to a PCO plan_time by local HH:MM.
+  const hidden = new Set(hiddenServiceIdsFor(runtime, planId));
   const runs: Record<string, ServiceRun> = {};
   for (const svc of SERVICE_TIMES) {
+    if (hidden.has(svc.id)) continue; // hidden via the plans dashboard
     const match = pco.serviceTimes.find(pt => localHHMM(pt.startsAt) === svc.hhmm);
     const planTimeId = match?.id ?? null;
 
@@ -109,12 +132,16 @@ async function assembleFromSample(): Promise<LivePlan> {
  * back to the static sample when PCO has no usable data.
  */
 export async function assembleLivePlan(): Promise<LivePlan> {
-  const { planId, title } = await readCurrentPlanMeta();
+  const { planId, title, date } = await readCurrentPlanMeta();
   if (planId) {
     const pco = await fetchPcoLivePlan(planId);
     if (pco && pco.items.length > 0) {
-      return assembleFromPco(planId, title, pco);
+      const plan = await assembleFromPco(planId, title, pco);
+      await archiveSnapshot(plan, date);
+      return plan;
     }
   }
-  return assembleFromSample();
+  const sample = await assembleFromSample();
+  await archiveSnapshot(sample);
+  return sample;
 }

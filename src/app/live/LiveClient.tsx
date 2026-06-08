@@ -507,6 +507,7 @@ function OperatorView(p: ViewProps) {
             <div className={`font-mono text-sm font-semibold tabular-nums ${driftCls}`}>{formatSignedSecs(drift)}</div>
           </div>
           <Link href="/live/show" className="text-xs font-medium text-zinc-300 hover:text-white border border-zinc-700 px-3 py-1.5 rounded-lg transition-colors">Show view ↗</Link>
+          <Link href="/live/plans" className="text-xs font-medium text-zinc-300 hover:text-white border border-zinc-700 px-3 py-1.5 rounded-lg transition-colors">Plans ↗</Link>
           <Link href="/" className="text-xs font-medium text-zinc-400 hover:text-white border border-zinc-700 px-3 py-1.5 rounded-lg transition-colors">← Home</Link>
         </div>
       </header>
@@ -885,7 +886,7 @@ function ShowView(p: ViewProps) {
       }
     >
         {/* Previous */}
-        <div className="w-full max-w-[94vw] text-center">
+        <div className="w-full text-center" style={{ maxWidth: `${liveShow.contentWidthPct}vw` }}>
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Previous</div>
           <FitText fill={0.55} maxPx={44} scale={liveShow.upcomingScale} weight={600} color="#71717a">
             {prev ? (prev.item.title || 'Untitled') : '—'}
@@ -893,7 +894,7 @@ function ShowView(p: ViewProps) {
         </div>
 
         {/* Current — dominant */}
-        <div className={`w-full max-w-[94vw] text-center rounded-3xl border px-[3vw] py-8 ${ended ? 'border-emerald-700/60 bg-emerald-950/20' : 'border-white/10 bg-white/[0.03]'}`}>
+        <div className={`w-full text-center rounded-3xl border px-[3vw] py-8 ${ended ? 'border-emerald-700/60 bg-emerald-950/20' : 'border-white/10 bg-white/[0.03]'}`} style={{ maxWidth: `${liveShow.contentWidthPct}vw` }}>
           <div className={`text-sm uppercase tracking-[0.3em] mb-3 font-bold ${ended ? 'text-emerald-400' : 'text-cyan-400'}`}>
             {ended ? '✓ Service Complete' : current ? '● On Now' : 'Standing By'}
           </div>
@@ -927,7 +928,7 @@ function ShowView(p: ViewProps) {
         </div>
 
         {/* Next — upcoming, enlarged */}
-        <div className="w-full max-w-[94vw] text-center">
+        <div className="w-full text-center" style={{ maxWidth: `${liveShow.contentWidthPct}vw` }}>
           <div className="text-zinc-600 text-sm uppercase tracking-[0.3em] mb-1">Next</div>
           <FitText fill={0.75} maxPx={80} scale={liveShow.upcomingScale} weight={700} color="#d4d4d8">
             {ended ? '— End of service —' : next ? (next.item.title || 'Untitled') : '— Last item —'}

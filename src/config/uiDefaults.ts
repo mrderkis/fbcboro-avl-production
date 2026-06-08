@@ -83,6 +83,8 @@ export interface LiveShowUiConfig {
   upcomingScale: number;
   /** Vertical spacing between the previous / current / next zones. 1 = default. */
   gapScale: number;
+  /** Width of the content column as a % of the viewport (50–100). 94 = default. */
+  contentWidthPct: number;
 }
 
 export interface UiConfig {
@@ -105,7 +107,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
     cardOverrides: {},
   },
   people: { photoScale: 1 },
-  liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1, gapScale: 1 },
+  liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1, gapScale: 1, contentWidthPct: 94 },
 };
 
 /** Section keys usable with the reset action. */

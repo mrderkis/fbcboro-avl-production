@@ -2,12 +2,49 @@
 
 import { getIo } from '@/lib/io-singleton';
 import { assembleLivePlan, readCurrentPlanMeta } from '@/lib/live/assemble';
-import { persistRunState } from '@/lib/live/runtimeStore';
+import {
+  persistRunState, readRuntime, setServiceHidden, type LiveRuntime,
+} from '@/lib/live/runtimeStore';
 import type { RunState } from '@/lib/live/types';
 
 /** Load the current assembled plan (PCO order of service + stored state). */
 export async function loadLivePlanAction() {
   return assembleLivePlan();
+}
+
+/** Load the full archive (all recorded plans + runs) for the plans dashboard. */
+export async function loadRuntimeArchiveAction(): Promise<LiveRuntime> {
+  return readRuntime();
+}
+
+/** Show/hide a service on the live displays (plans dashboard toggle). */
+export async function setServiceHiddenAction(
+  planId: string,
+  serviceId: string,
+  hidden: boolean,
+): Promise<{ success: boolean; runtime?: LiveRuntime; error?: string }> {
+  try {
+    const runtime = await setServiceHidden(planId, serviceId, hidden);
+    getIo()?.emit('live:update', await assembleLivePlan());
+    return { success: true, runtime };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed' };
+  }
+}
+
+/** Reset (clear) one service's recorded run state. */
+export async function resetServiceRunAction(
+  planId: string,
+  serviceId: string,
+): Promise<{ success: boolean; runtime?: LiveRuntime; error?: string }> {
+  try {
+    await persistRunState(planId, serviceId, { actualStarts: {}, skippedIds: [] });
+    const runtime = await readRuntime();
+    getIo()?.emit('live:update', await assembleLivePlan());
+    return { success: true, runtime };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed' };
+  }
 }
 
 /**

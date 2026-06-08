@@ -440,6 +440,12 @@ export function ConfigClient({ initialConfig, stageCards }: Props) {
                 onChange={v => commit({ ...config, liveShow: { ...config.liveShow, gapScale: v } })}
                 format={v => `${v.toFixed(2)}×`}
               />
+              <Slider
+                label="Content width"
+                value={config.liveShow.contentWidthPct} min={50} max={100} step={1} unit=" %"
+                defaultValue={DEFAULT_UI_CONFIG.liveShow.contentWidthPct}
+                onChange={v => commit({ ...config, liveShow: { ...config.liveShow, contentWidthPct: v } })}
+              />
               <p className="text-zinc-600 text-xs">
                 Tip: preview live at <code className="text-cyan-400">/live/show/demo</code>.{' '}
                 The <code className="text-cyan-400">/live/show</code> text auto-fits the window width;

@@ -22,6 +22,7 @@ import { isPcoBlackout }         from './src/lib/pcoBlackout';
 import { setIo } from './src/lib/io-singleton';
 import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
 import { readSettings, buildChannelMap } from './src/lib/settings';
+import { checkAutoStart } from './src/lib/live/control';
 import type { Server as IOServer } from 'socket.io';
 
 const PCO_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -204,6 +205,16 @@ app.prepare().then(async () => {
   // ── PCO auto-sync: immediate on startup, then every 5 minutes ──
   runPcoSync(io, 'startup');
   setInterval(() => runPcoSync(io, 'scheduled'), PCO_SYNC_INTERVAL_MS);
+
+  // ── Live auto-start: check every 20s; cue the first item of a service the
+  //    moment its scheduled time arrives (uses cached plan data — no extra PCO).
+  setInterval(() => {
+    checkAutoStart().then((ids) => {
+      if (ids.length) console.log(`[live] auto-started service(s): ${ids.join(', ')}`);
+    }).catch((err: unknown) => {
+      console.error('[live] auto-start check failed:', err instanceof Error ? err.message : err);
+    });
+  }, 20_000);
 
   // ── Google Sheet sync: check every minute, fire on the hour if in window.
   //    Window: Mon–Sat 05:00–22:00; Sun 04:00–14:00 (handled in googleSheetSync).
