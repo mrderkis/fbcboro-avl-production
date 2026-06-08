@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useLayoutEffect, useMemo, memo } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
 import type { SongAssignment } from '@/lib/pco';
+import { loadDisplayDataAction } from '@/app/actions/displays';
 import {
   MONITOR_DESIGN_WIDTH,
   type MonitorUiConfig,
@@ -366,8 +367,8 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
               />
             )}
 
-            {/* RSQI ring */}
-            {!offline && signal !== null && (
+            {/* RSQI ring — hidden when offline OR muted (signal reads zero). */}
+            {!offline && !muted && signal !== null && (
               <circle
                 cx={RING_CX} cy={RING_CY} r={RSQI_R}
                 fill="none"
@@ -427,7 +428,7 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
                 </span>
               )}
 
-              {!offline && signal !== null && (
+              {!offline && !muted && signal !== null && (
                 <div style={{
                   fontSize:   12,
                   color:      'rgba(0,212,255,0.65)',
@@ -442,9 +443,9 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
           </div>
         </div>
 
-        {/* RSQI 60-second sparkline */}
+        {/* RSQI 60-second sparkline — blank when offline/muted (data is zeroed). */}
         <div style={{ marginTop: 8, padding: '0 2px' }}>
-          <Sparkline history={signalHistory} width={px(207)} height={36} />
+          <Sparkline history={(offline || muted) ? [] : signalHistory} width={px(207)} height={36} />
         </div>
 
       </div>
@@ -579,11 +580,11 @@ const HUDMonitorCard = memo(function HUDMonitorCard({
           </div>
         )}
 
-        {/* Offline indicator — bottom of photo, no overlay so face stays visible */}
+        {/* Offline indicator — raised above the frequency line so they don't overlap. */}
         {offline && (
           <div style={{
             position:       'absolute',
-            bottom:          16,
+            bottom:          44,
             left:            0,
             right:           0,
             display:        'flex',
@@ -812,6 +813,37 @@ export function MonitorDisplayClient({
     })();
     return () => cleanup?.();
   }, [monitorKey]);
+
+  // Periodic PCO-data refresh (every 30s) — reads the local data-pool.json via a
+  // server action (NO external API call) so names / positions / mic assignments /
+  // hardware names / song assignments update without a manual browser refresh.
+  // Live hardware fields (battery/signal/mute/etc.) are left untouched here —
+  // those keep flowing over the socket.
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const data = await loadDisplayDataAction();
+        if (!alive) return;
+        setSongs(data.songAssignments);
+        setCards(prev => prev.map(c => {
+          const a = data.assignments[c.rfKey];
+          if (!a) return c;
+          return {
+            ...c,
+            name:     a.name,
+            position: a.position,
+            nickname: a.nickname,
+            // Only adopt the pooled hardware name when the receiver hasn't
+            // reported its own live txName yet (don't override live hardware).
+            hardwareName: c.hardwareName || a.hardwareName,
+          };
+        }));
+      } catch { /* ignore — try again next tick */ }
+    };
+    const id = setInterval(refresh, 30_000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
 
   return (
     <>

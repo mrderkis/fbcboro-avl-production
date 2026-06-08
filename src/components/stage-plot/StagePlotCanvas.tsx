@@ -10,6 +10,7 @@ import {
 import type { StagePositions, PuckPosition, StageAsset, StageTextLabel, StageObjectChoice } from '@/lib/stage-positions';
 import type { PcoPlanItem } from '@/lib/pco';
 import { DEFAULT_UI_CONFIG, type StageUiConfig, type PeopleUiConfig, type UiConfig } from '@/config/uiDefaults';
+import { loadDisplayDataAction } from '@/app/actions/displays';
 import {
   saveScene,
   migrateDefaultScene,
@@ -32,6 +33,7 @@ interface SscUpdate {
   txConnected: boolean;
   af?: number | null;
   batteryLifetime?: number | null;
+  frequency?: number | null;
 }
 
 interface SceneChangePayload {
@@ -262,7 +264,7 @@ function resolveScenePositions(data: StagePositions, sceneId: string): Positions
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function StagePlotCanvas({
-  members,
+  members: initialMembers,
   stageImage,
   planTitle,
   planDate,
@@ -293,6 +295,9 @@ export function StagePlotCanvas({
     [stageCfg],
   );
 
+  // Members start from the server prop, then refresh from data-pool.json on a
+  // 30s poll (no external API) so name/position/mic changes appear hands-free.
+  const [members, setMembers] = useState(initialMembers);
   const [scale,           setScale]           = useState(1);
   const [reversed,        setReversed]        = useState(initialReversed);
   const [positions,       setPositions]       = useState<Positions>({});
@@ -355,6 +360,7 @@ export function StagePlotCanvas({
   const [afByRf,       setAfByRf]       = useState<Record<string, number>>({});
   const [lifetimeByRf, setLifetimeByRf] = useState<Record<string, number | null>>({});
   const [txConnByRf,   setTxConnByRf]   = useState<Record<string, boolean>>({});
+  const [freqByRf,     setFreqByRf]     = useState<Record<string, number | null>>({});
 
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
@@ -386,6 +392,7 @@ export function StagePlotCanvas({
         setTxConnByRf(prev  => ({ ...prev, [rfKey]: u.txConnected }));
         if (u.af != null)              setAfByRf(prev       => ({ ...prev, [rfKey]: u.af! }));
         if (u.batteryLifetime != null) setLifetimeByRf(prev => ({ ...prev, [rfKey]: u.batteryLifetime! }));
+        if (u.frequency != null)       setFreqByRf(prev     => ({ ...prev, [rfKey]: u.frequency! }));
       });
 
       socket.on('stage:scene-change', (payload: SceneChangePayload) => {
@@ -448,6 +455,29 @@ export function StagePlotCanvas({
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
     })();
     return () => cleanup?.();
+  }, []);
+
+  // ── Periodic member refresh (every 30s, no external API) ──────────────────────
+  // Re-reads data-pool.json via a server action so member names / positions / mic
+  // assignments update without a manual browser refresh. Matches each existing
+  // member by id; preserves their on-stage position (keyed separately).
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const data = await loadDisplayDataAction();
+        if (!alive) return;
+        // rfKey → assignment; also index by member id is not available, so update
+        // each member from the assignment that matches its current micAssignment.
+        setMembers(prev => prev.map(m => {
+          const a = m.micAssignment ? data.assignments[m.micAssignment] : undefined;
+          if (!a) return m;
+          return { ...m, name: a.name, position: a.position };
+        }));
+      } catch { /* ignore — retry next tick */ }
+    };
+    const id = setInterval(refresh, 30_000);
+    return () => { alive = false; clearInterval(id); };
   }, []);
 
   // ── Scale ────────────────────────────────────────────────────────────────────
@@ -1230,6 +1260,12 @@ export function StagePlotCanvas({
             const af      = rfKey ? (afByRf[rfKey]       ?? 0)    : 0;
             const lifetime = rfKey ? (lifetimeByRf[rfKey] ?? null) : null;
             const txConn  = rfKey ? (txConnByRf[rfKey]   ?? true) : false;
+            const frequency = rfKey ? (freqByRf[rfKey]   ?? null) : null;
+            const freqMhz = frequency
+              ? `${(frequency > 1_000_000 ? frequency / 1_000_000 : frequency > 1_000 ? frequency / 1_000 : frequency).toFixed(3)}`
+              : null;
+            // When muted, the receiver reports no usable signal — show it as zero.
+            const dispSignal = isMuted ? null : signal;
 
             const isOffline  = !!rfKey && !txConn;
             const isLowBatt  = battery !== null && battery < 15;
@@ -1247,8 +1283,9 @@ export function StagePlotCanvas({
             const auraExpand  = af * 0.3;
             const auraOpacity = isLive ? 0.08 + (af / 100) * 0.42 : 0;
 
+            // Muted = "mic off": amber accent (not alarm-red), full info kept.
             const puckShadow = isMuted
-              ? '0 0 0 1px rgba(239,68,68,0.25)'
+              ? '0 0 0 1px rgba(245,158,11,0.35), 0 4px 20px rgba(0,0,0,0.7)'
               : isSelected
               ? '0 0 0 3px rgba(255,255,255,0.3), 0 6px 24px rgba(0,0,0,0.8)'
               : isLowBatt
@@ -1266,7 +1303,7 @@ export function StagePlotCanvas({
               : undefined;
 
             const puckBorder = isMuted
-              ? '2px solid rgba(239,68,68,0.95)'
+              ? '2px solid rgba(245,158,11,0.85)'
               : isSelected
               ? '2px solid rgba(255,255,255,0.75)'
               : isOffline
@@ -1324,7 +1361,7 @@ export function StagePlotCanvas({
                   borderRadius:          12,
                   overflow:             'hidden',
                   background:            isMuted
-                    ? (fullscreen ? 'rgb(28, 4, 4)'     : 'rgba(28, 4, 4, 0.90)')
+                    ? (fullscreen ? 'rgb(28, 20, 4)'    : 'rgba(28, 20, 4, 0.90)')
                     : isOffline
                     ? (fullscreen ? 'rgb(22, 22, 30)'   : 'rgba(12, 12, 18, 0.78)')
                     : (fullscreen ? 'rgb(6, 10, 22)'    : 'rgba(6, 10, 22, 0.86)'),
@@ -1530,45 +1567,60 @@ export function StagePlotCanvas({
                           </div>
                         )}
 
-                        {/* Signal fill bar */}
-                        {signal !== null && (
-                          <div style={{
-                            height:       4,
-                            background:  'rgba(0,212,255,0.12)',
-                            borderRadius: 2,
-                            overflow:    'hidden',
-                          }}>
+                        {/* Signal fill bar — reads zero (empty) when mic is off. */}
+                        <div style={{
+                          height:       4,
+                          background:  'rgba(0,212,255,0.12)',
+                          borderRadius: 2,
+                          overflow:    'hidden',
+                        }}>
+                          {dispSignal !== null && (
                             <div style={{
                               height:       '100%',
-                              width:        `${signal}%`,
+                              width:        `${dispSignal}%`,
                               background:  'rgba(0,212,255,0.75)',
                               borderRadius: 2,
                               transition:  'width 0.4s ease',
                             }} />
+                          )}
+                        </div>
+
+                        {/* Frequency line — subtle mic-setup reference. */}
+                        {freqMhz && (
+                          <div style={{
+                            fontSize:      7,
+                            fontWeight:    600,
+                            letterSpacing: '0.04em',
+                            color:         'rgba(255,255,255,0.30)',
+                            fontFamily:   'ui-monospace, monospace',
+                            textAlign:    'right',
+                            lineHeight:    1,
+                          }}>
+                            {freqMhz} MHz
                           </div>
                         )}
                       </div>
 
-                      {/* Mute label — small, bottom-anchored, name still dominant */}
+                      {/* MIC OFF pill — clear amber indicator; name/RF info stays intact. */}
                       {isMuted && (
                         <div style={{
                           position:      'absolute',
-                          bottom:         5,
-                          left:           0,
-                          right:          0,
-                          display:       'flex',
-                          justifyContent: 'center',
+                          top:            4,
+                          right:          4,
                           pointerEvents: 'none',
                           zIndex:         4,
+                          background:    'rgba(245,158,11,0.92)',
+                          borderRadius:   4,
+                          padding:       '1px 4px',
                         }}>
                           <span style={{
                             fontSize:      7,
-                            fontWeight:    700,
-                            letterSpacing: '0.18em',
-                            color:         'rgba(239,68,68,0.6)',
+                            fontWeight:    900,
+                            letterSpacing: '0.1em',
+                            color:         '#1a1205',
                             textTransform: 'uppercase',
                           }}>
-                            MUTE
+                            MIC OFF
                           </span>
                         </div>
                       )}
