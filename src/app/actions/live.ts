@@ -3,7 +3,7 @@
 import { getIo } from '@/lib/io-singleton';
 import { assembleLivePlan, readCurrentPlanMeta } from '@/lib/live/assemble';
 import {
-  persistRunState, readRuntime, setServiceHidden, type LiveRuntime,
+  persistRunState, readRuntime, setServiceHidden, setItemActualStart, type LiveRuntime,
 } from '@/lib/live/runtimeStore';
 import type { RunState } from '@/lib/live/types';
 
@@ -25,6 +25,22 @@ export async function setServiceHiddenAction(
 ): Promise<{ success: boolean; runtime?: LiveRuntime; error?: string }> {
   try {
     const runtime = await setServiceHidden(planId, serviceId, hidden);
+    getIo()?.emit('live:update', await assembleLivePlan());
+    return { success: true, runtime };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed' };
+  }
+}
+
+/** Edit one item's actual-start time (ISO) for a service; null clears it. */
+export async function setItemTimeAction(
+  planId: string,
+  serviceId: string,
+  itemId: string,
+  iso: string | null,
+): Promise<{ success: boolean; runtime?: LiveRuntime; error?: string }> {
+  try {
+    const runtime = await setItemActualStart(planId, serviceId, itemId, iso);
     getIo()?.emit('live:update', await assembleLivePlan());
     return { success: true, runtime };
   } catch (err) {

@@ -148,6 +148,30 @@ export async function persistRunState(
 }
 
 /**
+ * Edit a single item's actual-start time for one service of any plan (current or
+ * past) — used by the plans dashboard's inline time editing. Pass `iso = null`
+ * to clear that item's time. Does NOT change which plan is "current". Returns the
+ * updated runtime.
+ */
+export async function setItemActualStart(
+  planId: string,
+  serviceId: string,
+  itemId: string,
+  iso: string | null,
+): Promise<LiveRuntime> {
+  const rt = await readRuntime();
+  const plan = ensurePlan(rt, planId);
+  const run = plan.runs[serviceId] ?? { actualStarts: {} };
+  const actualStarts: Record<string, string> = { ...run.actualStarts };
+  if (iso === null) delete actualStarts[itemId];
+  else actualStarts[itemId] = iso;
+  plan.runs = { ...plan.runs, [serviceId]: { ...run, actualStarts } };
+  plan.updatedAt = nowIso();
+  await writeRuntime(rt);
+  return rt;
+}
+
+/**
  * Update a plan's structure snapshot (title/date/items/services) from the freshly
  * assembled plan. Called by assemble() so the archive stays current for the
  * dashboard without any extra PCO call. Only writes if something actually
