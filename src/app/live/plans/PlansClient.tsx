@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback, useTransition } from 'react';
+import { Fragment, useState, useMemo, useCallback, useTransition } from 'react';
 import Link from 'next/link';
 import {
   setServiceHiddenAction,
@@ -41,9 +41,6 @@ function PlanCard({
 }) {
   const services = plan.services;
   const hiddenSet = useMemo(() => new Set(plan.hiddenServiceIds ?? []), [plan.hiddenServiceIds]);
-  // Grid template: a wide item column + TWO aligned sub-columns per service
-  // (Start | Run), narrow since each holds just a time/duration.
-  const gridCols = `minmax(180px, 1fr) repeat(${services.length}, 88px 64px)`;
 
   // Per-service run time for each item: the gap from this item's actual start to
   // the next STARTED item's start (in the service's item order). The last started
@@ -96,121 +93,133 @@ function PlanCard({
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-      {/* Header row: title/date + a column per service (with show/hide + reset) */}
-      <div className="grid items-stretch border-b border-zinc-800 bg-zinc-950/60" style={{ gridTemplateColumns: gridCols }}>
-        <div className="px-4 py-3 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-white font-semibold truncate">{plan.title}</span>
-            {isCurrent && <span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300 border border-cyan-800 bg-cyan-950/50 rounded px-1.5 py-0.5">Current</span>}
-          </div>
-          <div className="text-zinc-500 text-xs mt-0.5">
-            {plan.date ? new Date(plan.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : `plan ${plan.planId}`}
-          </div>
-        </div>
-        {services.map(svc => {
-          const hidden = hiddenSet.has(svc.id);
-          // Each service spans its two sub-columns (Start | Run).
-          return (
-            <div key={svc.id} className={`px-2 py-2 border-l border-zinc-800 text-center ${hidden ? 'opacity-50' : ''}`} style={{ gridColumn: 'span 2' }}>
-              <div className="text-white font-semibold text-sm">{svc.label}</div>
-              <div className="flex items-center justify-center gap-1 mt-1">
-                <button
-                  onClick={() => onToggleHidden(svc.id, !hidden)}
-                  disabled={busy}
-                  title={hidden ? 'Hidden from displays — click to show' : 'Shown on displays — click to hide'}
-                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded border transition-colors disabled:opacity-40 ${
-                    hidden ? 'border-zinc-700 text-zinc-400 hover:bg-zinc-800' : 'border-cyan-800 text-cyan-300 hover:bg-cyan-950'
-                  }`}
-                >
-                  {hidden ? 'Hidden' : 'Shown'}
-                </button>
-                <button
-                  onClick={() => onReset(svc)}
-                  disabled={busy}
-                  title="Clear this service's recorded times"
-                  className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-zinc-700 text-zinc-500 hover:text-red-400 hover:border-red-900 transition-colors disabled:opacity-40"
-                >
-                  Reset
-                </button>
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 overflow-x-auto">
+      {/* A real <table>: service columns are inherently side-by-side (no CSS-grid
+          fragility). Each service spans two columns — Start | Run. */}
+      <table className="w-full border-collapse" style={{ minWidth: 320 + services.length * 152 }}>
+        <thead>
+          {/* Row 1: title/date + one colSpan-2 cell per service */}
+          <tr className="border-b border-zinc-800 bg-zinc-950/60">
+            <th className="px-4 py-3 text-left align-top" rowSpan={2}>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-white font-semibold">{plan.title}</span>
+                {isCurrent && <span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300 border border-cyan-800 bg-cyan-950/50 rounded px-1.5 py-0.5">Current</span>}
               </div>
-              {/* Start | Run sub-labels, aligned to the two sub-columns below. */}
-              <div className="grid mt-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-600" style={{ gridTemplateColumns: '88px 64px' }}>
-                <span>Start</span>
-                <span>Run</span>
+              <div className="text-zinc-500 text-xs mt-0.5 font-normal">
+                {plan.date ? new Date(plan.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : `plan ${plan.planId}`}
               </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Item rows */}
-      <div>
-        {plan.items.map((item, idx) => {
-          const isHeader = item.itemType === 'header';
-          if (isHeader) {
-            return (
-              <div key={item.id} className="grid border-b border-zinc-800/60 bg-zinc-950/40" style={{ gridTemplateColumns: gridCols }}>
-                <div className="px-4 py-1.5 col-span-full">
-                  <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-[0.2em] mr-2">Section</span>
-                  <span className="text-zinc-400 text-xs">{item.title || 'untitled'}</span>
-                </div>
-              </div>
-            );
-          }
-          return (
-            <div key={item.id} className="grid items-center border-b border-zinc-800/40 hover:bg-zinc-800/20" style={{ gridTemplateColumns: gridCols }}>
-              <div className="px-4 py-1.5 flex items-center gap-2 min-w-0">
-                <span className="w-5 text-zinc-600 font-mono text-xs shrink-0">{idx + 1}</span>
-                <span className="text-zinc-200 text-sm truncate">{item.title || 'untitled'}</span>
-              </div>
-              {services.map(svc => {
-                const inService = svc.itemIds.includes(item.id);
-                const iso = plan.runs[svc.id]?.actualStarts?.[item.id];
-                const ms = iso ? Date.parse(iso) : null;
-                if (!inService) {
-                  return (
-                    <div key={svc.id} className="px-2 py-1.5 border-l border-zinc-800/40 text-center text-zinc-700 text-xs" style={{ gridColumn: 'span 2' }}>—</div>
-                  );
-                }
-                const runSecs = runSecsByService[svc.id]?.[item.id] ?? null;
-                const overSecs = runSecs !== null && item.allottedSecs > 0 && runSecs > item.allottedSecs;
-                return (
-                  // Two aligned sub-cells: editable Start, then derived Run.
-                  <div key={svc.id} className="contents">
-                    <div className="px-1 py-1.5 border-l border-zinc-800/40 text-center">
-                      <input
-                        type="time"
-                        step={1}
-                        defaultValue={ms !== null && !Number.isNaN(ms) ? toTimeInputValue(ms) : ''}
-                        onChange={e => {
-                          const v = e.target.value;
-                          if (!v) { onEditTime(svc.id, item.id, null, 0); return; }
-                          const base = baseMsFor(svc, item.id);
-                          const newIso = timeValueToIso(base, v);
-                          if (newIso) onEditTime(svc.id, item.id, newIso, base);
-                        }}
-                        className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-0.5 py-0.5 text-xs font-mono text-white tabular-nums w-full max-w-[84px] text-center transition-colors"
-                        title={ms !== null ? `Recorded ${formatClock(ms, true)} — edit to change` : 'Not recorded — set a time'}
-                      />
-                    </div>
-                    <div
-                      className={`px-1 py-1.5 text-center text-xs font-mono tabular-nums ${overSecs ? 'text-red-400/80' : 'text-zinc-400'}`}
-                      title={runSecs !== null ? `Ran ${formatDuration(runSecs)}${item.allottedSecs > 0 ? ` of ${formatDuration(item.allottedSecs)} allotted` : ''}` : 'No following item — run time unknown'}
+            </th>
+            {services.map(svc => {
+              const hidden = hiddenSet.has(svc.id);
+              return (
+                <th key={svc.id} colSpan={2} className={`px-2 py-2 border-l border-zinc-800 text-center ${hidden ? 'opacity-50' : ''}`}>
+                  <div className="text-white font-semibold text-sm">{svc.label}</div>
+                  <div className="flex items-center justify-center gap-1 mt-1">
+                    <button
+                      onClick={() => onToggleHidden(svc.id, !hidden)}
+                      disabled={busy}
+                      title={hidden ? 'Hidden from displays — click to show' : 'Shown on displays — click to hide'}
+                      className={`text-[10px] font-medium px-1.5 py-0.5 rounded border transition-colors disabled:opacity-40 ${
+                        hidden ? 'border-zinc-700 text-zinc-400 hover:bg-zinc-800' : 'border-cyan-800 text-cyan-300 hover:bg-cyan-950'
+                      }`}
                     >
-                      {runSecs !== null ? formatDuration(runSecs) : '·'}
-                    </div>
+                      {hidden ? 'Hidden' : 'Shown'}
+                    </button>
+                    <button
+                      onClick={() => onReset(svc)}
+                      disabled={busy}
+                      title="Clear this service's recorded times"
+                      className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-zinc-700 text-zinc-500 hover:text-red-400 hover:border-red-900 transition-colors disabled:opacity-40"
+                    >
+                      Reset
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-          );
-        })}
-        {plan.items.length === 0 && (
-          <div className="px-4 py-3 text-zinc-600 text-sm italic">No items recorded for this plan.</div>
-        )}
-      </div>
+                </th>
+              );
+            })}
+          </tr>
+          {/* Row 2: Start | Run sub-headers under each service */}
+          <tr className="border-b border-zinc-800 bg-zinc-950/40">
+            {services.map(svc => (
+              <FragmentCols key={svc.id} />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {plan.items.map((item, idx) => {
+            if (item.itemType === 'header') {
+              return (
+                <tr key={item.id} className="border-b border-zinc-800/60 bg-zinc-950/40">
+                  <td colSpan={1 + services.length * 2} className="px-4 py-1.5">
+                    <span className="text-zinc-600 text-[10px] font-bold uppercase tracking-[0.2em] mr-2">Section</span>
+                    <span className="text-zinc-400 text-xs">{item.title || 'untitled'}</span>
+                  </td>
+                </tr>
+              );
+            }
+            return (
+              <tr key={item.id} className="border-b border-zinc-800/40 hover:bg-zinc-800/20">
+                <td className="px-4 py-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-5 text-zinc-600 font-mono text-xs shrink-0">{idx + 1}</span>
+                    <span className="text-zinc-200 text-sm truncate">{item.title || 'untitled'}</span>
+                  </div>
+                </td>
+                {services.map(svc => {
+                  const inService = svc.itemIds.includes(item.id);
+                  if (!inService) {
+                    return <td key={svc.id} colSpan={2} className="px-2 py-1.5 border-l border-zinc-800/40 text-center text-zinc-700 text-xs">—</td>;
+                  }
+                  const iso = plan.runs[svc.id]?.actualStarts?.[item.id];
+                  const ms = iso ? Date.parse(iso) : null;
+                  const runSecs = runSecsByService[svc.id]?.[item.id] ?? null;
+                  const overSecs = runSecs !== null && item.allottedSecs > 0 && runSecs > item.allottedSecs;
+                  return (
+                    <Fragment key={svc.id}>
+                      <td className="px-1 py-1.5 border-l border-zinc-800/40 text-center">
+                        <input
+                          type="time"
+                          step={1}
+                          defaultValue={ms !== null && !Number.isNaN(ms) ? toTimeInputValue(ms) : ''}
+                          onChange={e => {
+                            const v = e.target.value;
+                            if (!v) { onEditTime(svc.id, item.id, null, 0); return; }
+                            const base = baseMsFor(svc, item.id);
+                            const newIso = timeValueToIso(base, v);
+                            if (newIso) onEditTime(svc.id, item.id, newIso, base);
+                          }}
+                          className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-0.5 py-0.5 text-xs font-mono text-white tabular-nums w-[84px] text-center transition-colors"
+                          title={ms !== null ? `Recorded ${formatClock(ms, true)} — edit to change` : 'Not recorded — set a time'}
+                        />
+                      </td>
+                      <td
+                        className={`px-1 py-1.5 text-center text-xs font-mono tabular-nums ${overSecs ? 'text-red-400/80' : 'text-zinc-400'}`}
+                        title={runSecs !== null ? `Ran ${formatDuration(runSecs)}${item.allottedSecs > 0 ? ` of ${formatDuration(item.allottedSecs)} allotted` : ''}` : 'No following item — run time unknown'}
+                      >
+                        {runSecs !== null ? formatDuration(runSecs) : '·'}
+                      </td>
+                    </Fragment>
+                  );
+                })}
+              </tr>
+            );
+          })}
+          {plan.items.length === 0 && (
+            <tr><td colSpan={1 + services.length * 2} className="px-4 py-3 text-zinc-600 text-sm italic">No items recorded for this plan.</td></tr>
+          )}
+        </tbody>
+      </table>
     </div>
+  );
+}
+
+/** Two sub-header cells (Start | Run) for one service's column pair. */
+function FragmentCols() {
+  return (
+    <>
+      <th className="px-1 py-1 border-l border-zinc-800 text-[9px] font-bold uppercase tracking-wider text-zinc-600 text-center w-[92px]">Start</th>
+      <th className="px-1 py-1 text-[9px] font-bold uppercase tracking-wider text-zinc-600 text-center w-[68px]">Run</th>
+    </>
   );
 }
 
