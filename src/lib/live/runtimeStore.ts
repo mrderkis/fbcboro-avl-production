@@ -189,7 +189,13 @@ export async function snapshotPlanStructure(snapshot: {
   const plan = ensurePlan(rt, snapshot.planId);
   const sameItems = JSON.stringify(plan.items) === JSON.stringify(snapshot.items);
   const sameServices = JSON.stringify(plan.services) === JSON.stringify(snapshot.services);
-  if (plan.title === snapshot.title && plan.date === snapshot.date && sameItems && sameServices) {
+  // assemble() only ever snapshots the genuinely-current plan (the one PCO/the
+  // sample resolves to), so this is the authoritative source of "current" — set
+  // it here rather than only when a run is saved (which left it pointing at last
+  // week's plan if a new week's plan hadn't been run yet).
+  const currentChanged = rt.currentPlanId !== snapshot.planId;
+  if (currentChanged) rt.currentPlanId = snapshot.planId;
+  if (!currentChanged && plan.title === snapshot.title && plan.date === snapshot.date && sameItems && sameServices) {
     return; // nothing changed
   }
   plan.title = snapshot.title;

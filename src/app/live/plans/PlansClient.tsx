@@ -41,8 +41,9 @@ function PlanCard({
 }) {
   const services = plan.services;
   const hiddenSet = useMemo(() => new Set(plan.hiddenServiceIds ?? []), [plan.hiddenServiceIds]);
-  // Grid template: a wide item column + one column per service.
-  const gridCols = `minmax(160px, 1.6fr) repeat(${services.length}, minmax(90px, 1fr))`;
+  // Grid template: a wide item column + a narrow fixed column per service (just a
+  // time fits in each, so they don't need to stretch).
+  const gridCols = `minmax(180px, 1fr) repeat(${services.length}, 104px)`;
 
   // Day anchor for new edits, per service: scheduled start → plan date → now.
   const baseMsFor = useCallback((svc: ArchivedService, itemId: string): number => {
@@ -54,7 +55,23 @@ function PlanCard({
   }, [plan]);
 
   if (services.length === 0) {
-    return <p className="text-zinc-600 text-sm italic px-1">No service snapshot yet — open /live to record one.</p>;
+    // A plan with run data but no captured structure — i.e. it was recorded
+    // before the per-plan archive existed (the original migrated entry). We can't
+    // draw the item grid without the snapshot, so show an honest summary.
+    const runCount = Object.keys(plan.runs).length;
+    return (
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 px-4 py-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-zinc-300 font-semibold">{plan.title === 'Service' ? 'Earlier service' : plan.title}</span>
+          {isCurrent && <span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300 border border-cyan-800 bg-cyan-950/50 rounded px-1.5 py-0.5">Current</span>}
+          <span className="text-zinc-600 text-xs">plan {plan.planId}</span>
+        </div>
+        <p className="text-zinc-600 text-xs mt-1">
+          Recorded before the plans archive existed — {runCount} run{runCount === 1 ? '' : 's'} saved, but the
+          order-of-service snapshot wasn&apos;t captured, so there&apos;s no grid to show.
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -140,7 +157,7 @@ function PlanCard({
                         const newIso = timeValueToIso(base, v);
                         if (newIso) onEditTime(svc.id, item.id, newIso, base);
                       }}
-                      className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-1 py-0.5 text-xs font-mono text-white tabular-nums w-[92px] text-center transition-colors"
+                      className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-0.5 py-0.5 text-xs font-mono text-white tabular-nums w-full max-w-[96px] text-center transition-colors"
                       title={ms !== null ? `Recorded ${formatClock(ms, true)} — edit to change` : 'Not recorded — set a time'}
                     />
                   </div>
