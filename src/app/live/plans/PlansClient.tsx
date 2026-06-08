@@ -8,7 +8,7 @@ import {
   setItemTimeAction,
 } from '@/app/actions/live';
 import type { LiveRuntime, ArchivedPlan, ArchivedService } from '@/lib/live/runtimeStore';
-import { formatClock } from '@/lib/live/format';
+import { formatClock, formatDuration } from '@/lib/live/format';
 
 // ─── Time-input helpers (local clock ⇄ ISO) ─────────────────────────────────────
 
@@ -41,9 +41,30 @@ function PlanCard({
 }) {
   const services = plan.services;
   const hiddenSet = useMemo(() => new Set(plan.hiddenServiceIds ?? []), [plan.hiddenServiceIds]);
-  // Grid template: a wide item column + a narrow fixed column per service (just a
-  // time fits in each, so they don't need to stretch).
-  const gridCols = `minmax(180px, 1fr) repeat(${services.length}, 104px)`;
+  // Grid template: a wide item column + TWO aligned sub-columns per service
+  // (Start | Run), narrow since each holds just a time/duration.
+  const gridCols = `minmax(180px, 1fr) repeat(${services.length}, 88px 64px)`;
+
+  // Per-service run time for each item: the gap from this item's actual start to
+  // the next STARTED item's start (in the service's item order). The last started
+  // item has no successor → null. Derived, read-only.
+  const runSecsByService = useMemo(() => {
+    const out: Record<string, Record<string, number | null>> = {};
+    for (const svc of services) {
+      const starts = plan.runs[svc.id]?.actualStarts ?? {};
+      // Item ids that have a start, in this service's order, with their ms.
+      const ordered = svc.itemIds
+        .map(id => ({ id, ms: starts[id] ? Date.parse(starts[id]!) : NaN }))
+        .filter(e => !Number.isNaN(e.ms));
+      const map: Record<string, number | null> = {};
+      ordered.forEach((e, i) => {
+        const nextMs = ordered[i + 1]?.ms;
+        map[e.id] = nextMs !== undefined ? Math.max(0, Math.round((nextMs - e.ms) / 1000)) : null;
+      });
+      out[svc.id] = map;
+    }
+    return out;
+  }, [services, plan.runs]);
 
   // Day anchor for new edits, per service: scheduled start → plan date → now.
   const baseMsFor = useCallback((svc: ArchivedService, itemId: string): number => {
@@ -89,8 +110,9 @@ function PlanCard({
         </div>
         {services.map(svc => {
           const hidden = hiddenSet.has(svc.id);
+          // Each service spans its two sub-columns (Start | Run).
           return (
-            <div key={svc.id} className={`px-2 py-2 border-l border-zinc-800 text-center ${hidden ? 'opacity-50' : ''}`}>
+            <div key={svc.id} className={`px-2 py-2 border-l border-zinc-800 text-center ${hidden ? 'opacity-50' : ''}`} style={{ gridColumn: 'span 2' }}>
               <div className="text-white font-semibold text-sm">{svc.label}</div>
               <div className="flex items-center justify-center gap-1 mt-1">
                 <button
@@ -111,6 +133,11 @@ function PlanCard({
                 >
                   Reset
                 </button>
+              </div>
+              {/* Start | Run sub-labels, aligned to the two sub-columns below. */}
+              <div className="grid mt-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-600" style={{ gridTemplateColumns: '88px 64px' }}>
+                <span>Start</span>
+                <span>Run</span>
               </div>
             </div>
           );
@@ -142,24 +169,37 @@ function PlanCard({
                 const iso = plan.runs[svc.id]?.actualStarts?.[item.id];
                 const ms = iso ? Date.parse(iso) : null;
                 if (!inService) {
-                  return <div key={svc.id} className="px-2 py-1.5 border-l border-zinc-800/40 text-center text-zinc-700 text-xs">—</div>;
+                  return (
+                    <div key={svc.id} className="px-2 py-1.5 border-l border-zinc-800/40 text-center text-zinc-700 text-xs" style={{ gridColumn: 'span 2' }}>—</div>
+                  );
                 }
+                const runSecs = runSecsByService[svc.id]?.[item.id] ?? null;
+                const overSecs = runSecs !== null && item.allottedSecs > 0 && runSecs > item.allottedSecs;
                 return (
-                  <div key={svc.id} className="px-2 py-1.5 border-l border-zinc-800/40 text-center">
-                    <input
-                      type="time"
-                      step={1}
-                      defaultValue={ms !== null && !Number.isNaN(ms) ? toTimeInputValue(ms) : ''}
-                      onChange={e => {
-                        const v = e.target.value;
-                        if (!v) { onEditTime(svc.id, item.id, null, 0); return; }
-                        const base = baseMsFor(svc, item.id);
-                        const newIso = timeValueToIso(base, v);
-                        if (newIso) onEditTime(svc.id, item.id, newIso, base);
-                      }}
-                      className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-0.5 py-0.5 text-xs font-mono text-white tabular-nums w-full max-w-[96px] text-center transition-colors"
-                      title={ms !== null ? `Recorded ${formatClock(ms, true)} — edit to change` : 'Not recorded — set a time'}
-                    />
+                  // Two aligned sub-cells: editable Start, then derived Run.
+                  <div key={svc.id} className="contents">
+                    <div className="px-1 py-1.5 border-l border-zinc-800/40 text-center">
+                      <input
+                        type="time"
+                        step={1}
+                        defaultValue={ms !== null && !Number.isNaN(ms) ? toTimeInputValue(ms) : ''}
+                        onChange={e => {
+                          const v = e.target.value;
+                          if (!v) { onEditTime(svc.id, item.id, null, 0); return; }
+                          const base = baseMsFor(svc, item.id);
+                          const newIso = timeValueToIso(base, v);
+                          if (newIso) onEditTime(svc.id, item.id, newIso, base);
+                        }}
+                        className="bg-transparent hover:bg-zinc-800 focus:bg-zinc-800 border border-transparent focus:border-zinc-600 rounded px-0.5 py-0.5 text-xs font-mono text-white tabular-nums w-full max-w-[84px] text-center transition-colors"
+                        title={ms !== null ? `Recorded ${formatClock(ms, true)} — edit to change` : 'Not recorded — set a time'}
+                      />
+                    </div>
+                    <div
+                      className={`px-1 py-1.5 text-center text-xs font-mono tabular-nums ${overSecs ? 'text-red-400/80' : 'text-zinc-400'}`}
+                      title={runSecs !== null ? `Ran ${formatDuration(runSecs)}${item.allottedSecs > 0 ? ` of ${formatDuration(item.allottedSecs)} allotted` : ''}` : 'No following item — run time unknown'}
+                    >
+                      {runSecs !== null ? formatDuration(runSecs) : '·'}
+                    </div>
                   </div>
                 );
               })}
