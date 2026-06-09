@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { href: '/monitor2',           label: 'MON 2'      },
   { href: '/stage-plot',         label: 'STAGE PLOT' },
   { href: '/mic-check',          label: 'MIC CHECK'  },
+  { href: '/mic-check/prod',     label: 'MIC BOARD'  },
   { href: '/matrix',             label: 'MATRIX'     },
   { href: '/matrix/worship',     label: 'WORSHIP'    },
   { href: '/matrix/production',  label: 'PRODUCTION' },

@@ -20,7 +20,8 @@ const NAV_GROUPS: { heading: string; links: { href: string; label: string; desc:
       { href: '/monitor1',   label: 'Monitor 1',  desc: 'Left screen — receiver HUD' },
       { href: '/monitor2',   label: 'Monitor 2',  desc: 'Right screen — HUD + plan' },
       { href: '/micboard',   label: 'Micboard',   desc: 'Live mic control board' },
-      { href: '/mic-check',  label: 'Mic Check',  desc: 'Single-mic test utility' },
+      { href: '/mic-check',      label: 'Mic Check (Stage)', desc: 'Transparent — pops muted mics only' },
+      { href: '/mic-check/prod', label: 'Mic Board (Producer)', desc: 'All 16 mics — off / muted / live' },
     ],
   },
   {

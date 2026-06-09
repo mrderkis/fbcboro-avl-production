@@ -2,8 +2,13 @@
 
 import { useState, useEffect, useRef } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
+import { loadDisplayDataAction } from '@/app/actions/displays';
 
 type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
+
+/** 'overlay' = transparent stage display, only muted mics pop up.
+ *  'prod'    = persistent producer board, always shows all 16. */
+export type MicCheckMode = 'overlay' | 'prod';
 
 interface SscUpdate {
   receiverIp: string;
@@ -21,6 +26,15 @@ interface SscUpdate {
 interface Props {
   initialCards:  CardState[];
   ipChannelToRf: Record<string, string>;
+  mode:          MicCheckMode;
+}
+
+const CARD_W = 120;
+const CARD_H = 80;
+
+/** Display a long RF key compactly: ACOUSTIC → ACO. */
+function shortRfKey(rfKey: string): string {
+  return rfKey === 'ACOUSTIC' ? 'ACO' : rfKey;
 }
 
 function getInitials(name: string): string {
@@ -33,26 +47,20 @@ function getInitials(name: string): string {
     .slice(0, 3);
 }
 
-// Same priority hierarchy used on /monitor1 + /monitor2 — derived from the
-// EW-DX Companion module. Only return true when the receiver/TX is actively
-// muted; offline ("no link") and MUTE DISABLED don't count.
-function isMicMuted(
-  offline:   boolean,
-  rx:        boolean | null,
-  tx:        boolean | null,
-  config:    MuteConfig,
-): boolean {
+// Mute priority (same hierarchy as the monitors): offline + MUTE DISABLED don't
+// count as muted.
+function isMicMuted(offline: boolean, rx: boolean | null, tx: boolean | null, config: MuteConfig): boolean {
   if (offline)          return false;
-  if (config === 'off') return false; // MUTE DISABLED — not actually muted
+  if (config === 'off') return false;
   if (rx === true)      return true;
   if (tx === true)      return true;
   return false;
 }
 
-export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
+type MicStatus = 'off' | 'muted' | 'live';
+
+export function MicCheckClient({ initialCards, ipChannelToRf, mode }: Props) {
   const [cards, setCards] = useState<CardState[]>(initialCards);
-  // Mute detail is tracked separately so we can replicate the monitor's
-  // hierarchy without widening CardState everywhere.
   const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
@@ -60,7 +68,9 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
 
-  // Transparent page — designed to be overlaid on the stage display feed.
+  // Transparent background so this can overlay a stage feed (both modes — the
+  // producer view is meant to sit on a 1920×1080 output, but stays transparent
+  // so it composes over anything behind it).
   useEffect(() => {
     const prevBody = document.body.style.backgroundColor;
     const prevHtml = document.documentElement.style.backgroundColor;
@@ -72,6 +82,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
     };
   }, []);
 
+  // Hardware state over the socket.
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
@@ -98,108 +109,138 @@ export function MicCheckClient({ initialCards, ipChannelToRf }: Props) {
     return () => cleanup?.();
   }, []);
 
-  // Only display mics that are actively muted. Live/off/no-link → invisible.
-  const mutedCards = cards.filter(c => {
-    const offline = c.txConnected === false;
-    return isMicMuted(offline, rxMuteByRf[c.rfKey] ?? null, txMuteByRf[c.rfKey] ?? null, muteConfigByRf[c.rfKey] ?? null);
-  });
+  // Periodic assignment refresh (30s, no external API) so initials/positions
+  // stay current on the always-on producer board without a manual reload.
+  useEffect(() => {
+    let alive = true;
+    const id = setInterval(() => {
+      void loadDisplayDataAction().then(data => {
+        if (!alive) return;
+        setCards(prev => prev.map(c => {
+          const a = data.assignments[c.rfKey];
+          return a
+            ? { ...c, name: a.name, position: a.position, nickname: a.nickname }
+            : { ...c, name: '', position: '', nickname: undefined };
+        }));
+      }).catch(() => {});
+    }, 30_000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
 
-  if (mutedCards.length === 0) return null;
+  const statusOf = (c: CardState): MicStatus => {
+    if (c.txConnected === false) return 'off';
+    return isMicMuted(false, rxMuteByRf[c.rfKey] ?? null, txMuteByRf[c.rfKey] ?? null, muteConfigByRf[c.rfKey] ?? null)
+      ? 'muted'
+      : 'live';
+  };
+
+  // ── Overlay mode: transparent, only muted mics, bottom-centered ──────────────
+  if (mode === 'overlay') {
+    const muted = cards.filter(c => statusOf(c) === 'muted');
+    if (muted.length === 0) return null;
+    return (
+      <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', pointerEvents: 'none' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', padding: '24px 40px 36px' }}>
+          {muted.map(c => <MicPill key={c.rfKey} card={c} status="muted" />)}
+        </div>
+      </div>
+    );
+  }
+
+  // ── Producer mode: always show all 16, wrapped to fit a 1920-wide screen ─────
+  return (
+    <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', alignContent: 'center', maxWidth: 16 * (CARD_W + 6), padding: 12 }}>
+        {cards.map(c => <MicPill key={c.rfKey} card={c} status={statusOf(c)} />)}
+      </div>
+    </div>
+  );
+}
+
+// ─── One mic pill ────────────────────────────────────────────────────────────────
+
+function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
+  const assigned = !!(card.name || card.nickname);
+  const initials = assigned ? getInitials(card.nickname || card.name) : 'NA';
+
+  // off → greyscale; muted → yellow gradient; live → green gradient.
+  const bg =
+    status === 'off'
+      ? 'linear-gradient(160deg, #3a3a3e 0%, #232327 100%)'
+      : status === 'muted'
+        ? 'linear-gradient(160deg, #d9a521 0%, #8a6310 100%)'
+        : 'linear-gradient(160deg, #1faa54 0%, #0c5e2e 100%)';
+  const border =
+    status === 'off' ? 'rgba(255,255,255,0.10)'
+    : status === 'muted' ? 'rgba(255,221,87,0.85)'
+    : 'rgba(110,231,140,0.7)';
+  const rfColor = status === 'off' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
+  const initialsColor = status === 'off' ? 'rgba(255,255,255,0.55)' : '#fff';
+  const posColor = status === 'off' ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.75)';
 
   return (
     <div
       style={{
-        position:       'fixed',
-        inset:           0,
-        background:     'transparent',
+        position:      'relative',
+        width:          CARD_W,
+        height:         CARD_H,
+        borderRadius:   12,
+        background:     bg,
+        border:        `2px solid ${border}`,
+        boxShadow:      status === 'off'
+          ? '0 2px 8px rgba(0,0,0,0.4)'
+          : `0 2px 14px rgba(0,0,0,0.5), 0 0 18px ${status === 'muted' ? 'rgba(217,165,33,0.4)' : 'rgba(31,170,84,0.35)'}`,
         display:        'flex',
-        alignItems:     'flex-end',
-        justifyContent: 'center',
-        pointerEvents:  'none',
+        flexDirection:  'column',
+        justifyContent: 'space-between',
+        padding:        '5px 8px 6px',
+        flexShrink:      0,
+        filter:         status === 'off' ? 'grayscale(1)' : undefined,
       }}
     >
-      <div
-        style={{
-          display:        'flex',
-          alignItems:     'flex-end',
-          justifyContent: 'center',
-          flexWrap:       'wrap',
-          gap:             20,
-          padding:        '24px 40px 36px',
-        }}
-      >
-        {mutedCards.map(card => {
-          const initials = getInitials(card.name || card.hardwareName || card.rfKey);
-          const label    = (card.name || card.hardwareName || '').split(' ')[0] || card.rfKey;
+      {/* RF key, top-left */}
+      <div style={{
+        fontSize:      12,
+        fontWeight:    800,
+        color:         rfColor,
+        letterSpacing: '0.04em',
+        fontFamily:   'ui-monospace, monospace',
+        textShadow:   '0 1px 3px rgba(0,0,0,0.6)',
+      }}>
+        {shortRfKey(card.rfKey)}
+      </div>
 
-          return (
-            <div
-              key={card.rfKey}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}
-            >
-              {/* RF key above circle */}
-              <div
-                style={{
-                  fontSize:      11,
-                  fontWeight:    700,
-                  color:        '#fff',
-                  letterSpacing: '0.1em',
-                  textShadow:   '0 1px 4px rgba(0,0,0,0.9)',
-                }}
-              >
-                {card.rfKey}
-              </div>
+      {/* Initials — the prominent element */}
+      <div style={{
+        position:      'absolute',
+        inset:          0,
+        display:       'flex',
+        alignItems:    'center',
+        justifyContent: 'center',
+        fontSize:       assigned ? 30 : 22,
+        fontWeight:     900,
+        color:          initialsColor,
+        letterSpacing: '-0.5px',
+        textShadow:    '0 2px 6px rgba(0,0,0,0.5)',
+        pointerEvents: 'none',
+      }}>
+        {initials}
+      </div>
 
-              {/* Muted circle */}
-              <div
-                style={{
-                  position:        'relative',
-                  width:            90,
-                  height:           90,
-                  borderRadius:    '50%',
-                  backgroundColor: 'rgba(220,38,38,0.92)',
-                  border:          '3px solid rgba(255,255,255,0.85)',
-                  boxShadow:       '0 4px 18px rgba(0,0,0,0.6), 0 0 30px rgba(220,38,38,0.55)',
-                  display:         'flex',
-                  alignItems:      'center',
-                  justifyContent:  'center',
-                  flexShrink:       0,
-                }}
-              >
-                <span
-                  style={{
-                    position:      'absolute',
-                    fontSize:      26,
-                    fontWeight:    800,
-                    color:         'rgba(255,255,255,0.4)',
-                    letterSpacing: '-1px',
-                    lineHeight:     1,
-                  }}
-                >
-                  {initials}
-                </span>
-                <svg width="56" height="56" viewBox="0 0 44 44" fill="none" style={{ position: 'relative' }}>
-                  <line x1="12" y1="12" x2="32" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round" />
-                  <line x1="32" y1="12" x2="12" y2="32" stroke="white" strokeWidth="4.5" strokeLinecap="round" />
-                </svg>
-              </div>
-
-              {/* Name below circle */}
-              <div
-                style={{
-                  fontSize:      14,
-                  fontWeight:    700,
-                  color:        '#fff',
-                  letterSpacing: '0.02em',
-                  whiteSpace:   'nowrap',
-                  textShadow:   '0 1px 4px rgba(0,0,0,0.9)',
-                }}
-              >
-                {label}
-              </div>
-            </div>
-          );
-        })}
+      {/* Position, bottom — secondary */}
+      <div style={{
+        fontSize:      9,
+        fontWeight:    600,
+        color:         posColor,
+        letterSpacing: '0.02em',
+        textTransform: 'uppercase',
+        whiteSpace:   'nowrap',
+        overflow:     'hidden',
+        textOverflow: 'ellipsis',
+        textShadow:   '0 1px 3px rgba(0,0,0,0.6)',
+        textAlign:    'right',
+      }}>
+        {assigned ? (card.position || ' ') : ' '}
       </div>
     </div>
   );
