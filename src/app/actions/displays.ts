@@ -96,28 +96,44 @@ export async function loadMicBoardDataAction(): Promise<Record<string, MicAssign
     pool = JSON.parse(await readFile(DATA_POOL_PATH, 'utf-8')) as PoolShape;
   } catch { /* ignore */ }
 
+  const members = [...(pool.vocalists ?? []), ...(pool.band ?? [])];
   const out: Record<string, MicAssignment> = {};
 
-  // 1. PCO scheduled people.
-  for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
+  // 1. PCO scheduled people — initials = first+last of the FULL name. This is the
+  //    source of truth for the vocalists (and anyone PCO assigns a mic to).
+  for (const m of members) {
     if (!m.micAssignment) continue;
-    out[m.micAssignment] = {
-      initials: firstLastInitials(m.name),
-      name: m.name,
-      position: m.position,
-    };
+    out[m.micAssignment] = { initials: firstLastInitials(m.name), name: m.name, position: m.position };
   }
 
-  // 2. Google Sheet receiver roster — fills MC/AG/RF11-12 and overrides PCO.
+  // 2. Acoustic player: in PCO he has a position (e.g. "Acoustic") but usually no
+  //    mic assignment, so map him onto ACOUSTIC from his position — still PCO-
+  //    derived first+last initials, per the intent for the acoustic role.
+  if (!out['ACOUSTIC']) {
+    const aco = members.find(m => /acoustic/i.test(m.position));
+    if (aco) out['ACOUSTIC'] = { initials: firstLastInitials(aco.name), name: aco.name, position: aco.position };
+  }
+
+  // 3. Google Sheet roster (cols O–S). Rule:
+    //   - explicit initials (col S, used for MC roles) ALWAYS win;
+    //   - otherwise only fill when PCO gave us nothing for that rfKey, deriving
+    //     first+last from the sheet name. We NEVER let a sheet name downgrade a
+    //     PCO full name (that was turning "Jeff Brazell"→"J"), and "NA" in the
+    //     name column is treated as blank (was rendering "N").
   try {
     const roles = await readReceiverRoles();
     for (const [rfKey, role] of Object.entries(roles)) {
-      if (!role.name && !role.initials) continue; // blank row → leave as NA
-      out[rfKey] = {
-        initials: role.initials || firstLastInitials(role.name),
-        name: role.name,
-        position: out[rfKey]?.position ?? '',
-      };
+      const sheetName = role.name.trim().toUpperCase() === 'NA' ? '' : role.name.trim();
+      if (role.initials) {
+        out[rfKey] = {
+          initials: role.initials.toUpperCase().slice(0, 2),
+          name: sheetName || out[rfKey]?.name || '',
+          position: out[rfKey]?.position ?? '',
+        };
+      } else if (!out[rfKey] && sheetName) {
+        out[rfKey] = { initials: firstLastInitials(sheetName), name: sheetName, position: '' };
+      }
+      // else: PCO already has it (keep full-name initials) or row is blank (NA).
     }
   } catch { /* sheet unavailable — PCO-only is fine */ }
 

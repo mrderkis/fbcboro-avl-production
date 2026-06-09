@@ -45,15 +45,6 @@ function shortRfKey(rfKey: string): string {
   return rfKey === 'ACOUSTIC' ? 'ACO' : rfKey;
 }
 
-/** First + last initial (always <= 2 chars) so every card is uniform. */
-function getInitials(name: string): string {
-  const parts = name.split(/[\s-]+/).filter(Boolean);
-  if (parts.length === 0) return '';
-  const first = parts[0]![0] ?? '';
-  const last = parts.length > 1 ? (parts[parts.length - 1]![0] ?? '') : '';
-  return (first + last).toUpperCase();
-}
-
 /** Mic-type border color: vocals (RF) yellow, choir (MC) orange, acoustic red. */
 function micTypeBorder(rfKey: string): string {
   if (rfKey === 'ACOUSTIC') return '#ef4444';     // red
@@ -180,10 +171,10 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
 // One mic pill.
 
 function MicPill({ card, status, initials }: { card: CardState; status: MicStatus; initials: string }) {
-  // Prefer the merged initials (PCO first+last or the sheet's explicit MC
-  // initials); fall back to deriving from the card name; else NA.
-  const resolved = (initials || getInitials(card.name)).trim();
-  const display = resolved || 'NA';
+  // initials come pre-resolved from loadMicBoardDataAction (PCO first+last, or the
+  // sheet's explicit MC initials). Empty = genuinely unassigned → show NA. We do
+  // NOT derive from card.name here (it can be a stale single-token value).
+  const display = initials.trim() || 'NA';
 
   // off -> greyscale; muted -> yellow gradient; live -> green gradient.
   const bg =
