@@ -47,10 +47,18 @@ function shortRfKey(rfKey: string): string {
 
 /** Mic-type border color: vocals (RF) yellow, choir (MC) orange, acoustic red. */
 function micTypeBorder(rfKey: string): string {
-  if (rfKey === 'ACOUSTIC') return '#ef4444';     // red
-  if (/^MC\d+$/i.test(rfKey)) return '#f97316';   // orange
-  if (/^RF\d+$/i.test(rfKey)) return '#eab308';   // yellow
-  return 'rgba(255,255,255,0.25)';                 // anything else
+  if (rfKey === 'ACOUSTIC') return '#ff5a5a';     // red
+  if (/^MC\d+$/i.test(rfKey)) return '#ff9425';   // orange
+  if (/^RF\d+$/i.test(rfKey)) return '#ffd21a';   // yellow
+  return 'rgba(255,255,255,0.35)';                 // anything else
+}
+
+/** rgba glow for the type border, used in the outer ring. */
+function micTypeGlow(rfKey: string): string {
+  if (rfKey === 'ACOUSTIC') return 'rgba(255,90,90,0.55)';
+  if (/^MC\d+$/i.test(rfKey)) return 'rgba(255,148,37,0.55)';
+  if (/^RF\d+$/i.test(rfKey)) return 'rgba(255,210,26,0.5)';
+  return 'rgba(255,255,255,0.25)';
 }
 
 // Mute priority (same hierarchy as the monitors): offline + MUTE DISABLED don't
@@ -184,7 +192,8 @@ function MicPill({ card, status, initials }: { card: CardState; status: MicStatu
         ? 'linear-gradient(160deg, #d9a521 0%, #8a6310 100%)'
         : 'linear-gradient(160deg, #1faa54 0%, #0c5e2e 100%)';
   // Border = mic TYPE (yellow RF / orange MC / red ACO); status shows via the bg.
-  const border = micTypeBorder(card.rfKey);
+  const typeColor = micTypeBorder(card.rfKey);
+  const typeGlow = micTypeGlow(card.rfKey);
   const rfColor = status === 'off' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
   const initialsColor = status === 'off' ? 'rgba(255,255,255,0.55)' : '#fff';
 
@@ -196,12 +205,16 @@ function MicPill({ card, status, initials }: { card: CardState; status: MicStatu
         height:         CARD_H,
         borderRadius:   12,
         background:     bg,
-        border:        `3px solid ${border}`,
-        boxShadow:      status === 'off'
-          ? '0 2px 8px rgba(0,0,0,0.4)'
-          : `0 2px 14px rgba(0,0,0,0.5), 0 0 18px ${status === 'muted' ? 'rgba(217,165,33,0.4)' : 'rgba(31,170,84,0.35)'}`,
+        // Thick type-colored border + a matching outer glow ring so it's easy to
+        // read at a glance. The status drop-shadow is layered after the ring.
+        border:        `5px solid ${typeColor}`,
+        boxShadow:      `0 0 0 1px rgba(0,0,0,0.6), 0 0 14px ${typeGlow}, ${
+          status === 'off'
+            ? '0 2px 8px rgba(0,0,0,0.45)'
+            : `0 2px 14px rgba(0,0,0,0.5), 0 0 18px ${status === 'muted' ? 'rgba(217,165,33,0.4)' : 'rgba(31,170,84,0.35)'}`
+        }`,
+        boxSizing:      'border-box',
         flexShrink:      0,
-        filter:         status === 'off' ? 'grayscale(0.85)' : undefined,
       }}
     >
       {/* RF key, top-left */}
