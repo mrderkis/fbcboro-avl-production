@@ -23,14 +23,20 @@ interface SscUpdate {
   muteConfig?: MuteConfig;
 }
 
+/** Vertical anchor for the producer board on the screen. */
+export type MicCheckAlign = 'top' | 'center' | 'bottom';
+
 interface Props {
   initialCards:  CardState[];
   ipChannelToRf: Record<string, string>;
   mode:          MicCheckMode;
+  /** Producer board vertical placement (default 'center'). */
+  align?:        MicCheckAlign;
 }
 
-// 16 cards across a 1920-wide screen with a 1px gap: 16×119 + 15×1 = 1919 ≤ 1920.
-const CARD_W = 119;
+// 16 cards across a 1920-wide screen with a 1px gap: 16×118 + 15×1 = 1903 ≤ 1920.
+// (Producer row is nowrap, so it never breaks regardless.)
+const CARD_W = 118;
 const CARD_H = 80;
 const PROD_GAP = 1;
 
@@ -61,7 +67,7 @@ function isMicMuted(offline: boolean, rx: boolean | null, tx: boolean | null, co
 
 type MicStatus = 'off' | 'muted' | 'live';
 
-export function MicCheckClient({ initialCards, ipChannelToRf, mode }: Props) {
+export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'center' }: Props) {
   const [cards, setCards] = useState<CardState[]>(initialCards);
   const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
@@ -149,10 +155,12 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode }: Props) {
     );
   }
 
-  // ── Producer mode: always show all 16, wrapped to fit a 1920-wide screen ─────
+  // ── Producer mode: always show all 16 on ONE row (no wrap), anchored top /
+  //    center / bottom. No horizontal padding so the full row width is available.
+  const vAlign = align === 'top' ? 'flex-start' : align === 'bottom' ? 'flex-end' : 'center';
   return (
-    <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: PROD_GAP, justifyContent: 'center', alignContent: 'center', maxWidth: 16 * CARD_W + 15 * PROD_GAP, padding: 12 }}>
+    <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: vAlign, justifyContent: 'center', pointerEvents: 'none' }}>
+      <div style={{ display: 'flex', flexWrap: 'nowrap', gap: PROD_GAP, justifyContent: 'center', paddingTop: 8, paddingBottom: 8 }}>
         {cards.map(c => <MicPill key={c.rfKey} card={c} status={statusOf(c)} />)}
       </div>
     </div>
