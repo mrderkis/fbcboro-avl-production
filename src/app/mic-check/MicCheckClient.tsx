@@ -29,8 +29,10 @@ interface Props {
   mode:          MicCheckMode;
 }
 
-const CARD_W = 120;
+// 16 cards across a 1920-wide screen with a 1px gap: 16×119 + 15×1 = 1919 ≤ 1920.
+const CARD_W = 119;
 const CARD_H = 80;
+const PROD_GAP = 1;
 
 /** Display a long RF key compactly: ACOUSTIC → ACO. */
 function shortRfKey(rfKey: string): string {
@@ -150,7 +152,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode }: Props) {
   // ── Producer mode: always show all 16, wrapped to fit a 1920-wide screen ─────
   return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', alignContent: 'center', maxWidth: 16 * (CARD_W + 6), padding: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: PROD_GAP, justifyContent: 'center', alignContent: 'center', maxWidth: 16 * CARD_W + 15 * PROD_GAP, padding: 12 }}>
         {cards.map(c => <MicPill key={c.rfKey} card={c} status={statusOf(c)} />)}
       </div>
     </div>
