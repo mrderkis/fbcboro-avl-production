@@ -34,25 +34,32 @@ interface Props {
   align?:        MicCheckAlign;
 }
 
-// 16 cards across a 1920-wide screen with a 1px gap: 16×118 + 15×1 = 1903 ≤ 1920.
+// 16 cards across a 1920-wide screen with a 1px gap: 16x118 + 15x1 = 1903 <= 1920.
 // (Producer row is nowrap, so it never breaks regardless.)
 const CARD_W = 118;
 const CARD_H = 80;
 const PROD_GAP = 1;
 
-/** Display a long RF key compactly: ACOUSTIC → ACO. */
+/** Display a long RF key compactly: ACOUSTIC -> ACO. */
 function shortRfKey(rfKey: string): string {
   return rfKey === 'ACOUSTIC' ? 'ACO' : rfKey;
 }
 
+/** First + last initial (always <= 2 chars) so every card is uniform. */
 function getInitials(name: string): string {
-  return name
-    .split(/[\s-]+/)
-    .map(n => n[0] ?? '')
-    .filter(Boolean)
-    .join('')
-    .toUpperCase()
-    .slice(0, 3);
+  const parts = name.split(/[\s-]+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  const first = parts[0]![0] ?? '';
+  const last = parts.length > 1 ? (parts[parts.length - 1]![0] ?? '') : '';
+  return (first + last).toUpperCase();
+}
+
+/** Mic-type border color: vocals (RF) yellow, choir (MC) orange, acoustic red. */
+function micTypeBorder(rfKey: string): string {
+  if (rfKey === 'ACOUSTIC') return '#ef4444';     // red
+  if (/^MC\d+$/i.test(rfKey)) return '#f97316';   // orange
+  if (/^RF\d+$/i.test(rfKey)) return '#eab308';   // yellow
+  return 'rgba(255,255,255,0.25)';                 // anything else
 }
 
 // Mute priority (same hierarchy as the monitors): offline + MUTE DISABLED don't
@@ -77,7 +84,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
 
   // Transparent background so this can overlay a stage feed (both modes — the
-  // producer view is meant to sit on a 1920×1080 output, but stays transparent
+  // producer view is meant to sit on a 1920x1080 output, but stays transparent
   // so it composes over anything behind it).
   useEffect(() => {
     const prevBody = document.body.style.backgroundColor;
@@ -142,7 +149,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
       : 'live';
   };
 
-  // ── Overlay mode: transparent, only muted mics, bottom-centered ──────────────
+  // Overlay mode: transparent, only muted mics, bottom-centered.
   if (mode === 'overlay') {
     const muted = cards.filter(c => statusOf(c) === 'muted');
     if (muted.length === 0) return null;
@@ -155,8 +162,8 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
     );
   }
 
-  // ── Producer mode: always show all 16 on ONE row (no wrap), anchored top /
-  //    center / bottom. No horizontal padding so the full row width is available.
+  // Producer mode: always show all 16 on ONE row (no wrap), anchored top /
+  // center / bottom. No horizontal padding so the full row width is available.
   const vAlign = align === 'top' ? 'flex-start' : align === 'bottom' ? 'flex-end' : 'center';
   return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: vAlign, justifyContent: 'center', pointerEvents: 'none' }}>
@@ -167,26 +174,23 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
   );
 }
 
-// ─── One mic pill ────────────────────────────────────────────────────────────────
+// One mic pill.
 
 function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
   const assigned = !!(card.name || card.nickname);
   const initials = assigned ? getInitials(card.nickname || card.name) : 'NA';
 
-  // off → greyscale; muted → yellow gradient; live → green gradient.
+  // off -> greyscale; muted -> yellow gradient; live -> green gradient.
   const bg =
     status === 'off'
       ? 'linear-gradient(160deg, #3a3a3e 0%, #232327 100%)'
       : status === 'muted'
         ? 'linear-gradient(160deg, #d9a521 0%, #8a6310 100%)'
         : 'linear-gradient(160deg, #1faa54 0%, #0c5e2e 100%)';
-  const border =
-    status === 'off' ? 'rgba(255,255,255,0.10)'
-    : status === 'muted' ? 'rgba(255,221,87,0.85)'
-    : 'rgba(110,231,140,0.7)';
+  // Border = mic TYPE (yellow RF / orange MC / red ACO); status shows via the bg.
+  const border = micTypeBorder(card.rfKey);
   const rfColor = status === 'off' ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.85)';
   const initialsColor = status === 'off' ? 'rgba(255,255,255,0.55)' : '#fff';
-  const posColor = status === 'off' ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.75)';
 
   return (
     <div
@@ -196,20 +200,19 @@ function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
         height:         CARD_H,
         borderRadius:   12,
         background:     bg,
-        border:        `2px solid ${border}`,
+        border:        `3px solid ${border}`,
         boxShadow:      status === 'off'
           ? '0 2px 8px rgba(0,0,0,0.4)'
           : `0 2px 14px rgba(0,0,0,0.5), 0 0 18px ${status === 'muted' ? 'rgba(217,165,33,0.4)' : 'rgba(31,170,84,0.35)'}`,
-        display:        'flex',
-        flexDirection:  'column',
-        justifyContent: 'space-between',
-        padding:        '5px 8px 6px',
         flexShrink:      0,
-        filter:         status === 'off' ? 'grayscale(1)' : undefined,
+        filter:         status === 'off' ? 'grayscale(0.85)' : undefined,
       }}
     >
       {/* RF key, top-left */}
       <div style={{
+        position:      'absolute',
+        top:            5,
+        left:           8,
         fontSize:      12,
         fontWeight:    800,
         color:         rfColor,
@@ -220,37 +223,21 @@ function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
         {shortRfKey(card.rfKey)}
       </div>
 
-      {/* Initials — the prominent element */}
+      {/* Initials — the one prominent element, uniform size on every card */}
       <div style={{
         position:      'absolute',
         inset:          0,
         display:       'flex',
         alignItems:    'center',
         justifyContent: 'center',
-        fontSize:       assigned ? 30 : 22,
+        fontSize:       32,
         fontWeight:     900,
         color:          initialsColor,
-        letterSpacing: '-0.5px',
+        letterSpacing: '0.5px',
         textShadow:    '0 2px 6px rgba(0,0,0,0.5)',
         pointerEvents: 'none',
       }}>
         {initials}
-      </div>
-
-      {/* Position, bottom — secondary */}
-      <div style={{
-        fontSize:      9,
-        fontWeight:    600,
-        color:         posColor,
-        letterSpacing: '0.02em',
-        textTransform: 'uppercase',
-        whiteSpace:   'nowrap',
-        overflow:     'hidden',
-        textOverflow: 'ellipsis',
-        textShadow:   '0 1px 3px rgba(0,0,0,0.6)',
-        textAlign:    'right',
-      }}>
-        {assigned ? (card.position || ' ') : ' '}
       </div>
     </div>
   );
