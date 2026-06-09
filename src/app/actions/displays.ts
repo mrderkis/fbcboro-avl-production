@@ -3,6 +3,7 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool, SongAssignment } from '@/lib/pco';
+import { readReceiverRoles } from '@/lib/googleSheetSync';
 
 /**
  * Lightweight refresh source for the monitor + stage-plot displays.
@@ -56,4 +57,69 @@ export async function loadDisplayDataAction(): Promise<DisplayData> {
     songAssignments: pool.songAssignments ?? [],
     lastSynced: pool.lastSynced ?? '',
   };
+}
+
+// ─── Mic board data (PCO + Google Sheet receiver roster) ─────────────────────────
+
+/** One mic's display info for the producer board / mic-check views. */
+export interface MicAssignment {
+  /** Two-letter initials to show (explicit from sheet, else first+last of name). */
+  initials: string;
+  /** Full name, when known. */
+  name: string;
+  position: string;
+}
+
+/** First + last initial of a full name (≤ 2 chars). */
+function firstLastInitials(name: string): string {
+  const parts = name.split(/[\s-]+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  const a = parts[0]![0] ?? '';
+  const b = parts.length > 1 ? (parts[parts.length - 1]![0] ?? '') : '';
+  return (a + b).toUpperCase();
+}
+
+/**
+ * rfKey → mic assignment for the producer board. Merges two on-disk/cached
+ * sources (NO PCO call):
+ *   1. data-pool.json — PCO-scheduled people (RF1–RF10 etc.); initials derived
+ *      as first+last of the full name.
+ *   2. Google Sheet DATA page (cols O–S, cached 60s) — the authoritative roster
+ *      for receivers PCO doesn't assign (MC1–MC3, RF11/RF12, acoustic). The
+ *      sheet's explicit initials (col S, used for MC roles) win; otherwise we
+ *      derive first+last from the sheet's name. Sheet entries override PCO.
+ */
+export async function loadMicBoardDataAction(): Promise<Record<string, MicAssignment>> {
+  type PoolShape = Partial<DataPool>;
+  let pool: PoolShape = {};
+  try {
+    pool = JSON.parse(await readFile(DATA_POOL_PATH, 'utf-8')) as PoolShape;
+  } catch { /* ignore */ }
+
+  const out: Record<string, MicAssignment> = {};
+
+  // 1. PCO scheduled people.
+  for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
+    if (!m.micAssignment) continue;
+    out[m.micAssignment] = {
+      initials: firstLastInitials(m.name),
+      name: m.name,
+      position: m.position,
+    };
+  }
+
+  // 2. Google Sheet receiver roster — fills MC/AG/RF11-12 and overrides PCO.
+  try {
+    const roles = await readReceiverRoles();
+    for (const [rfKey, role] of Object.entries(roles)) {
+      if (!role.name && !role.initials) continue; // blank row → leave as NA
+      out[rfKey] = {
+        initials: role.initials || firstLastInitials(role.name),
+        name: role.name,
+        position: out[rfKey]?.position ?? '',
+      };
+    }
+  } catch { /* sheet unavailable — PCO-only is fine */ }
+
+  return out;
 }

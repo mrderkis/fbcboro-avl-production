@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
-import { loadDisplayDataAction } from '@/app/actions/displays';
+import { loadMicBoardDataAction } from '@/app/actions/displays';
 
 type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
 
@@ -79,6 +79,8 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
   const [rxMuteByRf,     setRxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [txMuteByRf,     setTxMuteByRf]     = useState<Record<string, boolean | null>>({});
   const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
+  // rfKey → 2-letter initials, merged from PCO + the Google Sheet receiver roster.
+  const [initialsByRf, setInitialsByRf] = useState<Record<string, string>>({});
 
   const ipChannelToRfRef = useRef(ipChannelToRf);
   useEffect(() => { ipChannelToRfRef.current = ipChannelToRf; }, [ipChannelToRf]);
@@ -124,21 +126,22 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
     return () => cleanup?.();
   }, []);
 
-  // Periodic assignment refresh (30s, no external API) so initials/positions
-  // stay current on the always-on producer board without a manual reload.
+  // Assignment refresh: load initials immediately + every 30s (no external API
+  // call — the action reads data-pool.json + the cached Google-Sheet roster), so
+  // the board fills in scheduled people (incl. MC/acoustic that PCO doesn't
+  // assign) and stays current without a manual reload.
   useEffect(() => {
     let alive = true;
-    const id = setInterval(() => {
-      void loadDisplayDataAction().then(data => {
+    const refresh = () => {
+      void loadMicBoardDataAction().then(data => {
         if (!alive) return;
-        setCards(prev => prev.map(c => {
-          const a = data.assignments[c.rfKey];
-          return a
-            ? { ...c, name: a.name, position: a.position, nickname: a.nickname }
-            : { ...c, name: '', position: '', nickname: undefined };
-        }));
+        const map: Record<string, string> = {};
+        for (const [rfKey, a] of Object.entries(data)) map[rfKey] = a.initials;
+        setInitialsByRf(map);
       }).catch(() => {});
-    }, 30_000);
+    };
+    refresh();
+    const id = setInterval(refresh, 30_000);
     return () => { alive = false; clearInterval(id); };
   }, []);
 
@@ -156,7 +159,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
     return (
       <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', pointerEvents: 'none' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center', padding: '24px 40px 36px' }}>
-          {muted.map(c => <MicPill key={c.rfKey} card={c} status="muted" />)}
+          {muted.map(c => <MicPill key={c.rfKey} card={c} status="muted" initials={initialsByRf[c.rfKey] ?? ''} />)}
         </div>
       </div>
     );
@@ -168,7 +171,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
   return (
     <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: vAlign, justifyContent: 'center', pointerEvents: 'none' }}>
       <div style={{ display: 'flex', flexWrap: 'nowrap', gap: PROD_GAP, justifyContent: 'center', paddingTop: 8, paddingBottom: 8 }}>
-        {cards.map(c => <MicPill key={c.rfKey} card={c} status={statusOf(c)} />)}
+        {cards.map(c => <MicPill key={c.rfKey} card={c} status={statusOf(c)} initials={initialsByRf[c.rfKey] ?? ''} />)}
       </div>
     </div>
   );
@@ -176,9 +179,11 @@ export function MicCheckClient({ initialCards, ipChannelToRf, mode, align = 'cen
 
 // One mic pill.
 
-function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
-  const assigned = !!(card.name || card.nickname);
-  const initials = assigned ? getInitials(card.nickname || card.name) : 'NA';
+function MicPill({ card, status, initials }: { card: CardState; status: MicStatus; initials: string }) {
+  // Prefer the merged initials (PCO first+last or the sheet's explicit MC
+  // initials); fall back to deriving from the card name; else NA.
+  const resolved = (initials || getInitials(card.name)).trim();
+  const display = resolved || 'NA';
 
   // off -> greyscale; muted -> yellow gradient; live -> green gradient.
   const bg =
@@ -237,7 +242,7 @@ function MicPill({ card, status }: { card: CardState; status: MicStatus }) {
         textShadow:    '0 2px 6px rgba(0,0,0,0.5)',
         pointerEvents: 'none',
       }}>
-        {initials}
+        {display}
       </div>
     </div>
   );

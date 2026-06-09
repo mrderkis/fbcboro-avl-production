@@ -248,6 +248,67 @@ export async function syncRosterToSheet(): Promise<SyncResult> {
   };
 }
 
+// ─── Receiver roster READ (DATA page cols O–S) ──────────────────────────────────
+// The DATA tab lists who is on each Sennheiser receiver:
+//   O Receiver #   P Channel   Q Role (RF1–RF12, MC1–MC3, AG)   R Name   S Initials
+// This is the authoritative source for positions PCO doesn't assign (MC1–MC3,
+// RF11/RF12, acoustic). We read it (not just write) so the mic board can show
+// their people. Cached 60s so many displays polling at 30s cause ≤1 real read/min.
+
+export interface ReceiverRole {
+  /** Normalized rfKey: RF1–RF12, MC1–MC3, or ACOUSTIC (AG → ACOUSTIC). */
+  rfKey: string;
+  /** Scheduled person's name (col R), if present. */
+  name: string;
+  /** Explicit initials (col S) — filled for MC roles; blank for vocals/acoustic. */
+  initials: string;
+}
+
+interface ValuesGetResponse { values?: string[][] }
+
+let rolesCache: { data: Record<string, ReceiverRole>; ts: number } | null = null;
+const ROLES_TTL_MS = 60_000;
+
+/** Map a DATA-page role label to our canonical rfKey, or null if unrecognized. */
+function normalizeRole(raw: string): string | null {
+  const r = raw.trim().toUpperCase();
+  if (r === 'AG' || r === 'ACO' || r === 'ACOUSTIC' || r === 'ACOUSTIC GUITAR') return 'ACOUSTIC';
+  if (/^RF\s*\d{1,2}$/.test(r)) return r.replace(/\s+/g, '');
+  if (/^MC\s*\d$/.test(r))      return r.replace(/\s+/g, '');
+  return null;
+}
+
+/**
+ * Read the DATA page's receiver roster (cols O–S) → { rfKey → {name, initials} }.
+ * Returns {} (or the last cached value) when the sheet is unavailable. No throw.
+ */
+export async function readReceiverRoles(): Promise<Record<string, ReceiverRole>> {
+  if (rolesCache && Date.now() - rolesCache.ts < ROLES_TTL_MS) return rolesCache.data;
+
+  const spreadsheetId = process.env.GOOGLE_SHEET_ID;
+  const tab = process.env.GOOGLE_SHEET_TAB || 'data';
+  if (!spreadsheetId) return rolesCache?.data ?? {};
+
+  try {
+    const resp = await sheetsApi<ValuesGetResponse>(
+      spreadsheetId,
+      'GET',
+      `/values/${encodeURIComponent(`${tab}!O1:S40`)}`,
+    );
+    const out: Record<string, ReceiverRole> = {};
+    for (const row of resp.values ?? []) {
+      // O=row[0] receiver#, P=row[1] channel, Q=row[2] role, R=row[3] name, S=row[4] initials
+      const rfKey = normalizeRole(row[2] ?? '');
+      if (!rfKey) continue;
+      out[rfKey] = { rfKey, name: (row[3] ?? '').trim(), initials: (row[4] ?? '').trim() };
+    }
+    rolesCache = { data: out, ts: Date.now() };
+    return out;
+  } catch {
+    return rolesCache?.data ?? {};
+  }
+}
+
 // ─── Scheduled sync ───────────────────────────────────────────────────────────
 
 /**
