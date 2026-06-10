@@ -104,6 +104,77 @@ function NavGrid() {
   );
 }
 
+// ─── Display launcher ────────────────────────────────────────────────────────────
+// Pops a display view open in its own chrome-light window (no tabs/bookmarks),
+// sized to the screen. For a TRUE chromeless kiosk, install the app (PWA) or
+// launch Chrome with --kiosk <url>; the copy button grabs the full URL.
+
+const LAUNCH_VIEWS: { href: string; label: string }[] = [
+  { href: '/mic-check/prod',        label: 'Mic Board (center)' },
+  { href: '/mic-check/prod/top',    label: 'Mic Board (top)' },
+  { href: '/mic-check/prod/bottom', label: 'Mic Board (bottom)' },
+  { href: '/mic-check',             label: 'Mic Check (stage overlay)' },
+  { href: '/live/show',             label: 'Live Show' },
+  { href: '/monitor1',              label: 'Monitor 1' },
+  { href: '/monitor2',              label: 'Monitor 2' },
+  { href: '/stage-plot-front',      label: 'Stage (Front)' },
+  { href: '/stage-plot-back',       label: 'Stage (Back)' },
+];
+
+function DisplayLauncher({ push }: { push: (msg: string, ok: boolean) => void }) {
+  const openWindow = (href: string) => {
+    const url = new URL(href, window.location.origin).toString();
+    // Open as a separate popup window with minimal chrome. Many browsers ignore
+    // most of these flags now (PWA install / --kiosk is the real chromeless
+    // path), but popup=yes still drops tabs/bookmarks in a fresh window.
+    window.open(
+      url,
+      `fbc-${href}`,
+      'popup=yes,noopener,width=1920,height=1080,left=0,top=0',
+    );
+  };
+
+  const copyKioskCmd = async (href: string) => {
+    const url = new URL(href, window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(url);
+      push('Display URL copied.', true);
+    } catch {
+      push(url, true);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {LAUNCH_VIEWS.map(v => (
+        <div key={v.href} className="flex items-center gap-2">
+          <button
+            onClick={() => openWindow(v.href)}
+            className="flex-1 text-left text-sm font-medium text-white rounded-lg border border-zinc-700 bg-zinc-900/60 px-3 py-2 hover:border-cyan-600 hover:bg-zinc-800/60 transition-colors"
+          >
+            {v.label}
+            <span className="text-zinc-600 text-xs font-mono ml-2">{v.href}</span>
+          </button>
+          <button
+            onClick={() => copyKioskCmd(v.href)}
+            title="Copy the full URL (for Chrome --kiosk or PWA install)"
+            className="text-xs font-medium px-2.5 py-2 rounded-lg border border-zinc-700 text-zinc-400 hover:bg-zinc-800 transition-colors whitespace-nowrap"
+          >
+            Copy URL
+          </button>
+        </div>
+      ))}
+      <p className="text-zinc-600 text-xs mt-1 leading-relaxed">
+        <strong className="text-zinc-400">Open</strong> pops the view in a separate window.
+        For a fully chrome-free display: open the view, then Chrome ⋮ →{' '}
+        <span className="text-zinc-400">&ldquo;Cast, save, and share&rdquo; → &ldquo;Install page as app&rdquo;</span>{' '}
+        (launches with no address bar), or run{' '}
+        <code className="text-cyan-400">chrome --kiosk &lt;url&gt;</code> with the copied URL.
+      </p>
+    </div>
+  );
+}
+
 // ─── Section wrapper ───────────────────────────────────────────────────────────
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -264,6 +335,11 @@ export function AdminClient({ initial, lastSynced }: Props) {
         {/* ── Navigation ── */}
         <Section title="Pages">
           <NavGrid />
+        </Section>
+
+        {/* ── Launch Display (chromeless windows) ── */}
+        <Section title="Launch Display">
+          <DisplayLauncher push={push} />
         </Section>
 
         {/* ── System Status ── */}
