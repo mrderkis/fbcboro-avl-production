@@ -17,10 +17,10 @@
  */
 
 import dgram from 'dgram';
-import { readFile, writeFile } from 'fs/promises';
-import path from 'path';
+import { readFile } from 'fs/promises';
 import type { Server as IOServer } from 'socket.io';
 import type { DataPool } from './pco';
+import { DATA_POOL_PATH, withDataPoolLock, writeDataPoolFile } from './dataPoolFile';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +39,8 @@ interface ChannelState {
   activeAntenna: 'A' | 'B' | null;
   batteryLifetime: number | null; // /mates/tx{ch}/battery/lifetime — minutes remaining
   frequency: number | null;       // /rx{ch}/frequency — operating frequency in Hz
+  /** Internal (never emitted): epoch ms since rsqi first read 0, for offline debounce. */
+  rsqiZeroSince: number | null;
 }
 
 export interface ReceiverState {
@@ -87,7 +89,26 @@ const SUBSCRIPTION_LIFETIME_SECS = 30;
 const RENEW_INTERVAL_MS        = 25_000;
 const LOW_BATTERY_THRESHOLD    = 20;
 const RX_NAME_MAX_LEN          = 8;    // /rx{ch}/name hard limit per spec
-const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+/**
+ * Meter coalescing. /m/rx{ch}/af and /rsqi are level meters — the receivers push
+ * them many times a second, and every push used to become its own `ssc:update`
+ * socket frame and therefore its own React render on every open display. With 8
+ * receivers that was well over 100 renders/sec on the monitor walls, which is
+ * what made the photo cross-fades stutter. Meter-only changes are now batched
+ * and flushed at a fixed 10 Hz; state changes (mute, battery, link, name) still
+ * go out the instant they arrive.
+ */
+const METER_FLUSH_MS           = 100;
+/**
+ * rsqi drops to 0 for a frame or two whenever RF momentarily fades, which used
+ * to flip txConnected off/on and make the MUTED / LIVE / NO LINK badges flash.
+ * Require rsqi to stay at 0 for this long before declaring the link down.
+ */
+const TX_OFFLINE_GRACE_MS      = 2_500;
+/** Ignore AF meter jitter below this many percent — the aura can't show it anyway. */
+const AF_MIN_DELTA             = 2;
+/** Same idea for rsqi: ±1 % wobble is invisible on a ring/sparkline, so don't ship it. */
+const RSQI_MIN_DELTA           = 2;
 
 type Channel = 1 | 2;
 const CHANNELS: readonly Channel[] = [1, 2];
@@ -167,6 +188,9 @@ class ReceiverManager {
   private readonly lastErrLogMs = new Map<string, number>();
   private io: IOServer | null = null;
   private ipChannelToRf: Record<string, string> = {};
+  /** `ip:ch` keys with meter-only changes waiting for the next 10 Hz flush. */
+  private readonly meterDirty = new Set<string>();
+  private flushTimer: ReturnType<typeof setInterval> | null = null;
 
   // Suppress repeated errors for the same IP — on Windows, UDP sockets surface
   // ICMP "unreachable" errors for every send when a receiver is off-network.
@@ -182,6 +206,7 @@ class ReceiverManager {
   init(io: IOServer, receiverIPs: string[], channelMap?: Record<string, string>): void {
     this.io = io;
     this.ipChannelToRf = channelMap ?? buildIpChannelMap(receiverIPs);
+    this.startFlushLoop();
     for (const ip of receiverIPs) this.connectToReceiver(ip);
   }
 
@@ -192,6 +217,7 @@ class ReceiverManager {
       battery: null, mute: null, rxMute: null, txMute: null, muteConfig: null,
       signal: null, af: null, txConnected: true, txName: null,
       activeAntenna: null, batteryLifetime: null, frequency: null,
+      rsqiZeroSince: null,
     };
     this.state.set(ip, {
       ip,
@@ -254,8 +280,9 @@ class ReceiverManager {
             const recvState = this.state.get(ip);
             if (recvState) {
               for (const ch of CHANNELS) {
-                recvState.channels[ch].txConnected = false;
-                this.emit(ip, ch, recvState.channels[ch]);
+                recvState.channels[ch].txConnected   = false;
+                recvState.channels[ch].rsqiZeroSince = null;
+                this.queue(ip, ch, true);
               }
             }
           }
@@ -327,8 +354,12 @@ class ReceiverManager {
     const muteRaw = parseMuteBool(rxObj['mute']);
     if (muteRaw !== null && cs.rxMute !== muteRaw) {
       cs.rxMute = muteRaw;
-      const effective = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
-      if (cs.mute !== effective) { cs.mute = effective; changed = true; }
+      cs.mute   = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
+      // Emit on any rxMute change, not just ones that move the *effective* mute:
+      // the displays derive their MUTED / LIVE badge from the raw rxMute, so
+      // suppressing this left them showing a stale badge whenever the effective
+      // value happened to be pinned by the TX button.
+      changed = true;
     }
 
     // /rx{ch}/sync_settings/mute_config — receiver-side mutelock setting.
@@ -355,26 +386,43 @@ class ReceiverManager {
       cs.frequency = freqRaw; changed = true;
     }
 
-    if (changed) this.emit(ip, ch, cs);
+    if (changed) this.queue(ip, ch, true);
   }
 
   private processMeters(ip: string, ch: Channel, mRxObj: SSCObject): void {
     const cs = this.state.get(ip)!.channels[ch];
-    let changed = false;
+    let changed      = false;  // meter-only — safe to coalesce
+    let stateChanged = false;  // link up/down — must go out this tick
 
     // /m/rx{ch}/rsqi — signal quality indicator 0-100 %.
-    // rsqi=0 means no RF link (TX powered off or out of range) — use it as
-    // the primary TX-presence indicator since it updates immediately.
+    // rsqi=0 means no RF link (TX powered off or out of range) — it's the
+    // primary TX-presence indicator, but a single zero reading is usually just
+    // an RF dropout, so the loss is debounced over TX_OFFLINE_GRACE_MS (the
+    // regain is instant: coming back should never be delayed).
     const rsqiRaw = mRxObj['rsqi'];
     if (typeof rsqiRaw === 'number') {
-      if (cs.signal !== rsqiRaw) { cs.signal = rsqiRaw; changed = true; }
-      const nowConnected = rsqiRaw > 0;
-      if (cs.txConnected !== nowConnected) { cs.txConnected = nowConnected; changed = true; }
+      // Always capture the edges (0 and the recovery off 0); damp the wobble between.
+      if (cs.signal === null || rsqiRaw === 0 || cs.signal === 0 ||
+          Math.abs(cs.signal - rsqiRaw) >= RSQI_MIN_DELTA) {
+        cs.signal = rsqiRaw; changed = true;
+      }
+      if (rsqiRaw > 0) {
+        cs.rsqiZeroSince = null;
+        if (!cs.txConnected) { cs.txConnected = true; stateChanged = true; }
+      } else if (cs.txConnected) {
+        cs.rsqiZeroSince ??= Date.now();
+        if (Date.now() - cs.rsqiZeroSince >= TX_OFFLINE_GRACE_MS) {
+          cs.txConnected   = false;
+          cs.rsqiZeroSince = null;
+          stateChanged     = true;
+        }
+      }
     }
 
-    // /m/rx{ch}/af — audio frequency level 0-100 %
+    // /m/rx{ch}/af — audio frequency level 0-100 %. Pure meter: sub-AF_MIN_DELTA
+    // wobble is dropped so a steady voice doesn't emit on every packet.
     const afRaw = mRxObj['af'];
-    if (typeof afRaw === 'number' && cs.af !== afRaw) {
+    if (typeof afRaw === 'number' && (cs.af === null || Math.abs(cs.af - afRaw) >= AF_MIN_DELTA || (afRaw === 0 && cs.af !== 0))) {
       cs.af = afRaw; changed = true;
     }
 
@@ -385,7 +433,8 @@ class ReceiverManager {
       if (cs.activeAntenna !== ant) { cs.activeAntenna = ant; changed = true; }
     }
 
-    if (changed) this.emit(ip, ch, cs);
+    if (stateChanged)  this.queue(ip, ch, true);
+    else if (changed)  this.queue(ip, ch, false);
   }
 
   private processMateData(ip: string, ch: Channel, txObj: SSCObject): void {
@@ -417,14 +466,67 @@ class ReceiverManager {
     const txMuteRaw = parseMuteBool(txObj['mute']);
     if (txMuteRaw !== null && cs.txMute !== txMuteRaw) {
       cs.txMute = txMuteRaw;
-      const effective = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
-      if (cs.mute !== effective) { cs.mute = effective; changed = true; }
+      cs.mute   = computeMute(cs.rxMute, cs.txMute, cs.muteConfig);
+      changed   = true; // same reasoning as rxMute above — raw state drives the badge
     }
 
-    if (changed) this.emit(ip, ch, cs);
+    if (changed) this.queue(ip, ch, true);
   }
 
   // ── Emission ────────────────────────────────────────────────────────────────
+
+  /**
+   * Queue a channel for broadcast.
+   *
+   * `immediate` = a real state change (mute, link, battery, name, frequency):
+   * goes out on this tick so the wall displays react without perceptible delay.
+   * Otherwise it's meter churn (af / rsqi / antenna diversity) and is coalesced
+   * into the next METER_FLUSH_MS flush — one frame per channel instead of one
+   * per UDP packet.
+   */
+  private queue(ip: string, channel: Channel, immediate: boolean): void {
+    const key = `${ip}:${channel}`;
+    if (immediate) {
+      this.meterDirty.delete(key);
+      const cs = this.state.get(ip)?.channels[channel];
+      if (cs) this.emit(ip, channel, cs);
+      return;
+    }
+    this.meterDirty.add(key);
+  }
+
+  private startFlushLoop(): void {
+    if (this.flushTimer) return;
+    this.flushTimer = setInterval(() => this.flush(), METER_FLUSH_MS);
+    // Don't hold the process open just for the meter pump.
+    this.flushTimer.unref?.();
+  }
+
+  private flush(): void {
+    // Promote debounced link losses first, so a channel that just went quiet
+    // still gets its txConnected=false out even though no packet arrived.
+    const now = Date.now();
+    for (const recv of this.state.values()) {
+      for (const ch of CHANNELS) {
+        const cs = recv.channels[ch];
+        if (cs.txConnected && cs.rsqiZeroSince !== null && now - cs.rsqiZeroSince >= TX_OFFLINE_GRACE_MS) {
+          cs.txConnected   = false;
+          cs.rsqiZeroSince = null;
+          this.meterDirty.add(`${recv.ip}:${ch}`);
+        }
+      }
+    }
+
+    if (this.meterDirty.size === 0) return;
+    for (const key of this.meterDirty) {
+      const idx = key.lastIndexOf(':');
+      const ip  = key.slice(0, idx);
+      const ch  = (key.slice(idx + 1) === '1' ? 1 : 2) as Channel;
+      const cs  = this.state.get(ip)?.channels[ch];
+      if (cs) this.emit(ip, ch, cs);
+    }
+    this.meterDirty.clear();
+  }
 
   private emit(ip: string, channel: Channel, cs: ChannelState): void {
     if (!this.io) return;
@@ -472,17 +574,21 @@ class ReceiverManager {
   }
 
   private async persistWarning(ip: string, channel: Channel, level: number): Promise<void> {
-    const pool    = await this.readPool();
-    const warning: LowBatteryWarning = { receiverIp: ip, channel, level, timestamp: new Date().toISOString() };
-    const filtered = (pool.warnings ?? []).filter(w => !(w.receiverIp === ip && w.channel === channel));
-    pool.warnings  = [...filtered, warning];
-    await writeFile(DATA_POOL_PATH, JSON.stringify(pool, null, 2), 'utf-8');
+    await withDataPoolLock(async () => {
+      const pool    = await this.readPool();
+      const warning: LowBatteryWarning = { receiverIp: ip, channel, level, timestamp: new Date().toISOString() };
+      const filtered = (pool.warnings ?? []).filter(w => !(w.receiverIp === ip && w.channel === channel));
+      pool.warnings  = [...filtered, warning];
+      await writeDataPoolFile(pool);
+    });
   }
 
   private async persistHardwareName(rfKey: string, name: string): Promise<void> {
-    const pool        = await this.readPool();
-    pool.hardwareNames = { ...(pool.hardwareNames ?? {}), [rfKey]: name };
-    await writeFile(DATA_POOL_PATH, JSON.stringify(pool, null, 2), 'utf-8');
+    await withDataPoolLock(async () => {
+      const pool        = await this.readPool();
+      pool.hardwareNames = { ...(pool.hardwareNames ?? {}), [rfKey]: name };
+      await writeDataPoolFile(pool);
+    });
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
@@ -510,7 +616,9 @@ class ReceiverManager {
     this.state.clear();
     this.lastErrLogMs.clear();
 
+    this.meterDirty.clear();
     this.ipChannelToRf = channelMap ?? buildIpChannelMap(receiverIPs);
+    this.startFlushLoop();
     for (const ip of receiverIPs) this.connectToReceiver(ip);
   }
 
@@ -547,6 +655,8 @@ class ReceiverManager {
   }
 
   destroy(): void {
+    if (this.flushTimer) { clearInterval(this.flushTimer); this.flushTimer = null; }
+    this.meterDirty.clear();
     for (const [ip, timer] of this.renewals) {
       clearInterval(timer);
       this.renewals.delete(ip);

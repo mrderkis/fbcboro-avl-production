@@ -6,7 +6,8 @@
     "dev": "cross-env NODE_OPTIONS=--max-old-space-size=4096 tsx server.ts",
     "build": "next build",
     "start": "cross-env NODE_ENV=production NODE_OPTIONS=--max-old-space-size=4096 tsx server.ts",
-    "lint": "eslint"
+    "lint": "eslint",
+    "backfill:archive": "tsx scripts/backfill-matrix-archive.ts"
   },
   "dependencies": {
     "date-fns": "^4.1.0",

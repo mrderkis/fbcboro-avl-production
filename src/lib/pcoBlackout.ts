@@ -1,21 +1,33 @@
 /**
- * Sunday "quiet window" for PCO API calls.
+ * Sunday "quiet window" for PCO API calls — CURRENTLY DISABLED.
  *
- * From 6:30 AM to 12:35 PM on Sundays (server local time — America/New_York),
- * the app suppresses ALL automatic Planning Center API calls so that Planning
- * Center Live can be driven from Companion without this app consuming the
- * shared rate-limit budget.
+ * This used to suppress every automatic Planning Center call on Sundays from
+ * 6:30 AM to 12:35 PM so that Planning Center Live could be driven from
+ * Companion without this app consuming the shared rate-limit budget.
  *
- * Manual syncs triggered from the Admin page bypass the window — they run
- * inside runManualPco(), which flags the async context as manual so the gate
- * lets their calls through.
+ * We no longer run PCO Live on Sundays, so the normal sync schedule applies
+ * every day and the window is empty (`isPcoBlackout` always returns false).
+ * The gate is left in place rather than ripped out: it threads through every
+ * PCO fetch path, and re-enabling it is a one-line change to BLACKOUT_ENABLED
+ * if PCO Live ever comes back.
+ *
+ * NOTE: this never governed the Google Sheet sync — that keeps its own
+ * schedule in googleSheetSync.ts and is unaffected.
+ *
+ * Manual syncs triggered from the Admin page run inside runManualPco(), which
+ * flags the async context as manual. That still works and is still the escape
+ * hatch if the window is ever re-enabled.
  */
 
 import { AsyncLocalStorage } from 'async_hooks';
 
 const manualStore = new AsyncLocalStorage<boolean>();
 
-// Window bounds in minutes-from-midnight, local time.
+/** Master switch. Flip to true to restore the Sunday quiet window below. */
+const BLACKOUT_ENABLED = false;
+
+// Window bounds in minutes-from-midnight, local time. Only consulted when
+// BLACKOUT_ENABLED is true.
 const START_MIN = 6 * 60 + 30;  // 6:30 AM
 const END_MIN   = 12 * 60 + 35; // 12:35 PM
 
@@ -26,8 +38,9 @@ export class PcoBlackoutError extends Error {
   }
 }
 
-/** True if `now` falls inside the Sunday quiet window. */
+/** True if `now` falls inside the Sunday quiet window. Always false while disabled. */
 export function isPcoBlackout(now: Date = new Date()): boolean {
+  if (!BLACKOUT_ENABLED) return false;
   if (now.getDay() !== 0) return false; // Sunday only (0 = Sunday)
   const mins = now.getHours() * 60 + now.getMinutes();
   return mins >= START_MIN && mins < END_MIN;

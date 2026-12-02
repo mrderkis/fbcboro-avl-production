@@ -17,7 +17,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import path from 'path';
 import * as pcoLogger from './pcoApiLogger';
 import { withPcoSlot } from './pcoConcurrency';
-import { shouldSuppressPco } from './pcoBlackout';
+import { shouldSuppressPco, runManualPco } from './pcoBlackout';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -251,6 +251,23 @@ export async function initialize(): Promise<void> {
   })();
 
   return store.initPromise;
+}
+
+/**
+ * Re-read every person from PCO, replacing the cache and people.json.
+ *
+ * `initialize()` deliberately never does this: once people.json exists it is
+ * loaded and trusted, and webhooks are what keep it current. When webhooks are
+ * not arriving — a box PCO can't reach, a subscription that lapsed — the cache
+ * silently freezes at whatever it was seeded with, and stale nicknames turn up
+ * on the mic board and in the Google Sheet with nothing to explain them.
+ *
+ * This is the manual way out. It costs one People API page per hundred people,
+ * so it is a button, never a timer.
+ */
+export async function refreshFromPco(): Promise<number> {
+  await runManualPco(seedFromPco);
+  return getStore().cache.size;
 }
 
 export function getPersonById(id: string | null | undefined): CachedPerson | undefined {

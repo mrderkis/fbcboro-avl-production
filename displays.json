@@ -4,20 +4,65 @@
     "slug": "production",
     "serviceCount": 4,
     "showSpecials": true,
-    "teams": { "vocalists": true, "rhythm": true, "tech": true, "safety": true, "orchestra": false, "additionalSeating": true }
+    "hideParkedSections": false,
+    "splitSpecials": true,
+    "teams": {
+      "vocalists": true,
+      "rhythm": true,
+      "tech": true,
+      "safety": true,
+      "orchestra": false,
+      "additionalSeating": true
+    },
+    "sizing": {
+      "zoom": 100,
+      "text": 100,
+      "setlistHeight": 510,
+      "specialsWidth": 50
+    }
   },
   "BROADCAST": {
     "name": "Broadcast Control",
     "slug": "broadcast",
     "serviceCount": 2,
     "showSpecials": false,
-    "teams": { "vocalists": true, "rhythm": true, "tech": true, "safety": true, "orchestra": false, "additionalSeating": false }
+    "hideParkedSections": false,
+    "splitSpecials": false,
+    "teams": {
+      "vocalists": true,
+      "rhythm": true,
+      "tech": true,
+      "safety": false,
+      "orchestra": false,
+      "additionalSeating": false
+    },
+    "sizing": {
+      "zoom": 70,
+      "text": 105,
+      "setlistHeight": 530,
+      "specialsWidth": 35
+    }
   },
   "WORSHIP": {
     "name": "Worship Green Room",
     "slug": "worship",
     "serviceCount": 4,
     "showSpecials": true,
-    "teams": { "vocalists": true, "rhythm": true, "tech": false, "safety": false, "orchestra": false, "additionalSeating": true }
+    "hideParkedSections": false,
+    "splitSpecials": true,
+    "teams": {
+      "vocalists": true,
+      "rhythm": true,
+      "tech": true,
+      "safety": false,
+      "orchestra": false,
+      "additionalSeating": true
+    },
+    "sizing": {
+      "zoom": 100,
+      "text": 100,
+      "setlistHeight": 400,
+      "specialsWidth": 50
+    }
   }
 }

@@ -5,6 +5,15 @@ import path from 'path';
 import * as pcoLogger from '@/lib/pcoApiLogger';
 import { withPcoSlot } from '@/lib/pcoConcurrency';
 import { assertPcoAllowed, shouldSuppressPco, runManualPco } from '@/lib/pcoBlackout';
+import {
+  parseSongLeaderTag,
+  parseAdditionalSeatingTag,
+  readPoolSongAssignments,
+  songKey,
+  ADDITIONAL_SEATING_TEAM_ID,
+} from '@/lib/pco';
+import type { SongAssignment } from '@/lib/pco';
+import { archiveMatrixPlans } from '@/lib/matrixArchive';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -20,7 +29,16 @@ export interface PlanItem {
   id: string;
   title: string;
   type: string;
+  /**
+   * Who leads this item in the main room. PCO's official ItemAssignment when
+   * one exists (a full name), otherwise the name from the `<Name - Role>` tag.
+   * Never has the role appended.
+   */
   songLeader?: string;
+  /** "Lead", "Solo", … — only present when the assignment carried a role. */
+  songLeaderRole?: string;
+  /** Who leads the same item in the Additional Seating room, when named. */
+  additionalSeatingLeader?: string;
 }
 
 export interface TeamCategory {
@@ -57,6 +75,7 @@ export interface SpecialPlanItem {
 
 export interface SpecialPlan {
   id: number;
+  label: string;
   exists: boolean;
   date: string;
   items: SpecialPlanItem[];
@@ -165,11 +184,46 @@ const TARGET_TEAMS = {
   tech: '71878',
   orchestra: '71876',
   safety: '4026892',
-  additionalSeating: '7184559',
+  additionalSeating: ADDITIONAL_SEATING_TEAM_ID,
 };
-const SPECIAL_SERVICE_IDS = [415926, 1464487];
+// Specials column, top to bottom. The label rides along with the id so the
+// display never has to guess which card is which by position.
+const SPECIAL_SERVICES = [
+  { id: 415926, label: 'Choir Rehearsal' },
+  { id: 1464487, label: 'Student Choir' },
+  { id: 1278826, label: 'Kids Praise' },
+  { id: 1400166, label: 'Boro Community Choir' },
+];
 const IGNORED_SLOTS_PATH = path.join(process.cwd(), 'ignored-slots.json');
+
+/**
+ * Where each successful Matrix build is mirrored to disk.
+ *
+ * The rosters, declines and blockouts here cost dozens of PCO calls to build,
+ * and the Matrix displays already pay for them once a minute. Writing the result
+ * out means other pages — the production-meeting board — can show the same
+ * information for free, without ever triggering a build of their own. Nothing
+ * reads this file to decide whether to call PCO; it is a mirror, not a cache.
+ */
+const MATRIX_SNAPSHOT_PATH = path.join(process.cwd(), 'src', 'data', 'matrix-snapshot.json');
+
+/** Fire-and-forget mirror. A failed write must never fail a Matrix render. */
+async function mirrorMatrixSnapshot(plans: DashboardPlan[]): Promise<void> {
+  try {
+    const payload = { writtenAt: new Date().toISOString(), plans };
+    await fs.mkdir(path.dirname(MATRIX_SNAPSHOT_PATH), { recursive: true });
+    await fs.writeFile(MATRIX_SNAPSHOT_PATH, `${JSON.stringify(payload, null, 2)}\n`, 'utf-8');
+  } catch { /* the Matrix keeps working without its mirror */ }
+}
 const CACHE_TTL_MS = 60_000;
+
+// ─── Song Leaders ─────────────────────────────────────────────────────────────
+// The booth displays (micboard, monitor 1/2) read their leaders out of
+// data-pool.json's `songAssignments`. The Matrix reads the same file for the
+// plan the pool currently holds so the two can never name different people for
+// the same song; the other weeks in view aren't in the pool, so they fall back
+// to PCO's own item assignments and the `<Name - Role>` tag on the items
+// already fetched here — no extra PCO calls either way.
 
 // ─── Local PCO Fetch ──────────────────────────────────────────────────────────
 // Handles 429 rate limits and network drops with exponential backoff.
@@ -336,7 +390,10 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
       { headers }
     );
     const itemsRes = await pcoFetch(
-      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/items?per_page=100&include=item_assignments,item_assignments.assignable`,
+      // `item_assignments.assignable` is deliberately NOT included: PCO returns
+      // the assignment but never sideloads the Person behind it, so the extra
+      // include buys nothing. Assignees resolve against personMap instead.
+      `${PCO_BASE}/service_types/${SERVICE_TYPE_ID}/plans/${planId}/items?per_page=100&include=item_assignments`,
       { headers }
     );
 
@@ -390,6 +447,11 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
   // PHASE 4: Assemble dashboard plans
   const dashboardPlans: DashboardPlan[] = [];
 
+  const poolSongs = await readPoolSongAssignments();
+  const poolLeaderBySong = new Map<string, SongAssignment>(
+    (poolSongs?.songAssignments ?? []).map((sa) => [songKey(sa.song), sa])
+  );
+
   for (const { plan, teamData, itemsData } of planDataCache) {
     const pDateStr = plan.attributes.sort_date.split('T')[0];
     const planTime = new Date(`${pDateStr}T00:00:00Z`).getTime();
@@ -410,40 +472,64 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
     const startTime =
       serviceTimes.length > 0 ? serviceTimes[0].attributes.starts_at : null;
 
-    // Build assignable-people maps for song leader lookup
-    const itemsIncluded = itemsData.included || [];
+    // Index this plan's item assignments, and note which of the plan's people
+    // are on the Additional Seating team — an assignment pointing at one of them
+    // names the overflow room's leader, not the main room's.
     const assignmentsMap = new Map<string, PCOIncludedItem>();
-    const assignablePeopleMap = new Map<string, string>();
+    for (const inc of itemsData.included || []) {
+      if (inc.type === 'ItemAssignment') assignmentsMap.set(inc.id, inc);
+    }
 
-    for (const inc of itemsIncluded) {
-      if (inc.type === 'ItemAssignment') {
-        assignmentsMap.set(inc.id, inc);
-      } else if (inc.type === 'Person') {
-        const fullName =
-          inc.attributes?.name ||
-          `${inc.attributes?.first_name || ''} ${inc.attributes?.last_name || ''}`.trim() ||
-          'Unknown';
-        assignablePeopleMap.set(inc.id, fullName);
+    const seatingPeople = new Set<string>();
+    for (const member of teamData.data) {
+      const pid = member.relationships?.person?.data?.id;
+      if (pid && member.relationships?.team?.data?.id === TARGET_TEAMS.additionalSeating) {
+        seatingPeople.add(pid);
       }
     }
 
+    const isPoolPlan = !!poolSongs && poolSongs.planId === plan.id;
+
     const planItems: PlanItem[] = itemsData.data
       .map((item: PCORawItem) => {
+        // PCO's own assignments come first — that is the official record of who
+        // leads an item. Each is classified by the room its assignee serves.
         let songLeader: string | undefined;
+        let songLeaderRole: string | undefined;
+        let additionalSeatingLeader: string | undefined;
 
-        const assignmentRefs = item.relationships?.item_assignments?.data;
-        if (Array.isArray(assignmentRefs) && assignmentRefs.length > 0) {
-          const assignmentObj = assignmentsMap.get(assignmentRefs[0].id);
-          if (assignmentObj?.relationships?.assignable?.data) {
-            const assignableId = assignmentObj.relationships.assignable.data.id;
-            songLeader =
-              assignablePeopleMap.get(assignableId) ||
-              personMap.get(assignableId);
+        for (const ref of item.relationships?.item_assignments?.data ?? []) {
+          const assignable = assignmentsMap.get(ref.id)?.relationships?.assignable?.data;
+          if (!assignable) continue;
+          const name = personMap.get(assignable.id);
+          if (!name || name === 'Unknown') continue;
+          if (seatingPeople.has(assignable.id)) {
+            additionalSeatingLeader ??= name;
+          } else {
+            songLeader ??= name;
           }
         }
-        if (!songLeader && item.attributes.item_type === 'song') {
-          const angleMatch = /<([^>]+)>/.exec(item.attributes.description ?? '');
-          if (angleMatch) songLeader = angleMatch[1].trim();
+
+        if (item.attributes.item_type === 'song') {
+          // The `<Name - Role>` tag carries the role PCO has no field for, and
+          // still names the leader on plans nobody has assigned yet. Read from
+          // data-pool.json for the plan the pool holds, the item itself
+          // otherwise, so the booth and the Matrix can never disagree.
+          const tagged =
+            (isPoolPlan
+              ? poolLeaderBySong.get(songKey(item.attributes.title || ''))
+              : undefined) ?? parseSongLeaderTag(item.attributes.description);
+
+          if (tagged) {
+            songLeader ??= tagged.leader;
+            songLeaderRole = tagged.role || undefined;
+          }
+
+          additionalSeatingLeader ??=
+            (isPoolPlan
+              ? poolLeaderBySong.get(songKey(item.attributes.title || ''))?.additionalSeating
+              : undefined
+            )?.leader ?? parseAdditionalSeatingTag(item.attributes.description)?.leader;
         }
 
         return {
@@ -451,6 +537,8 @@ async function buildMatrixPlans(count: number): Promise<DashboardPlan[]> {
           title: item.attributes.title || 'Untitled',
           type: item.attributes.item_type || 'item',
           songLeader,
+          songLeaderRole,
+          additionalSeatingLeader,
         };
       })
       .filter((i) => i.type !== 'header');
@@ -578,6 +666,12 @@ export async function fetchMatrixPlans(count: number): Promise<DashboardPlan[]> 
       cache.data.set(count, data);
       cache.expiresAt.set(count, Date.now() + CACHE_TTL_MS);
       cache.lock.delete(count);
+      // Mirror to disk for pages that want this data but must not pay for it.
+      void mirrorMatrixSnapshot(data);
+      // Keep a copy of each plan past its service day. PCO is only ever asked
+      // for future plans, so without this the roster for a Sunday is lost the
+      // moment it ends — see /matrix/last-week.
+      void archiveMatrixPlans(data);
       return data;
     })
     .catch((err: unknown) => {
@@ -607,7 +701,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
   };
 
   cache.specialLock = runManualPco(() => Promise.all(
-    SPECIAL_SERVICE_IDS.map(async (id) => {
+    SPECIAL_SERVICES.map(async ({ id, label }) => {
       try {
         const planRes = await pcoFetch(
           `${PCO_BASE}/service_types/${id}/plans?filter=future&per_page=1`,
@@ -615,7 +709,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
         );
         const planData = await planRes.json();
         if (!planData.data?.length) {
-          return { id, exists: false, date: 'NO PLAN', items: [] };
+          return { id, label, exists: false, date: 'NO PLAN', items: [] };
         }
 
         const plan = planData.data[0];
@@ -627,6 +721,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
 
         return {
           id,
+          label,
           date: new Date(plan.attributes.sort_date).toLocaleDateString('en-US', {
             month: 'numeric',
             day: 'numeric',
@@ -638,7 +733,7 @@ export async function fetchSpecialPlans(): Promise<SpecialPlan[]> {
           exists: true,
         };
       } catch {
-        return { id, exists: false, date: 'ERROR', items: [] };
+        return { id, label, exists: false, date: 'ERROR', items: [] };
       }
     })
   )).then((data) => {

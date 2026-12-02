@@ -87,12 +87,92 @@ export interface LiveShowUiConfig {
   contentWidthPct: number;
 }
 
+/**
+ * The production-meeting board (/production-meeting). Everything on that board
+ * is one uniform table, so a handful of numbers drives all of it: the text sizes
+ * scale together, and the columns can be dropped when a room wants less on
+ * screen. Edited from the gear button on the board itself, not just /config —
+ * the person who needs it bigger is the person standing in front of it.
+ */
+export interface ProductionMeetingUiConfig {
+  /** Multiplier over every text size on the board. 1 = designed size. */
+  textScale: number;
+  /** Extra multiplier applied when one plan is expanded to the full screen. */
+  expandedScale: number;
+  /** Item title size in px, before textScale. */
+  titlePx: number;
+  /** Description line size in px, before textScale. */
+  descPx: number;
+  /** PCO section-header size in px, before textScale. */
+  sectionPx: number;
+  /** Width of each service-time column in px, before textScale. */
+  timeColPx: number;
+  /** How far shrink-to-fit text may shrink, as a fraction of full size. */
+  minShrink: number;
+  /** Row padding multiplier — lower packs more items on screen. */
+  density: number;
+  /** Show the KEY column. */
+  showKey: boolean;
+  /** Show the LEN (item duration) column. */
+  showLength: boolean;
+  /** Show the description block under each item. */
+  showDescriptions: boolean;
+  /** Show the specials rail down the right-hand side. */
+  showSpecials: boolean;
+  /** Specials rail width, as a fraction of one plan column. */
+  specialsWidth: number;
+
+  // ── Which weeks, and how much detail ────────────────────────────────────────
+
+  /**
+   * Which of the three run sheets are on screen. Fewer columns means each one
+   * is wider, which is the whole reason to drop one.
+   */
+  visibleWeeks: 'all' | 'lastAndThis' | 'thisAndNext';
+  /** Categorised PCO notes (FOH Cue, Lights, Vocals…) under each item. */
+  showNotes: boolean;
+  /** Scripture / song-lead digest at the top of each column. */
+  showDigest: boolean;
+  /** The "needs attention" strip — missing keys, lengths, dropped items. */
+  showChecks: boolean;
+  /** NEW / EDITED flags versus the previous sync. */
+  showChanges: boolean;
+  /** What each item actually ran, from the Live operator's recorded services. */
+  showActuals: boolean;
+  /** When a song was last on a plan, from this board's own history. */
+  showLastPlayed: boolean;
+  /**
+   * Roster, declines and blockouts, in a panel beside the run sheet. Shown when
+   * a plan has room for it: full screen, or a two-week board. Three across is
+   * too narrow to split.
+   */
+  showTeams: boolean;
+  /** How much of a split column the team panel takes, percent. */
+  teamsWidthPct: number;
+  /**
+   * Teams left off the panel, by team key ('orchestra', 'safety', …).
+   *
+   * A list of what is OFF rather than what is on, deliberately: an empty card is
+   * information on this board — it says nobody is on that team yet — so every
+   * team is shown until someone turns it off, and a team added to the panel
+   * later appears without anyone having to go and tick it.
+   */
+  hiddenTeams: string[];
+  /**
+   * Team member name size in px, before textScale. Its own control because a
+   * full roster is far more names than the run sheet has titles, and shrinking
+   * them is usually how the panel is made to fit.
+   */
+  teamTextPx: number;
+}
+
 export interface UiConfig {
   monitor1: MonitorUiConfig;
   monitor2: MonitorUiConfig;
   stage: StageUiConfig;
   people: PeopleUiConfig;
   liveShow: LiveShowUiConfig;
+  productionMeeting: ProductionMeetingUiConfig;
 }
 
 /** The width the monitor card geometry was originally designed against. */
@@ -108,6 +188,32 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
   },
   people: { photoScale: 1 },
   liveShow: { countdownScale: 1, currentScale: 1, upcomingScale: 1, gapScale: 1, contentWidthPct: 94 },
+  productionMeeting: {
+    textScale: 1,
+    expandedScale: 1.45,
+    titlePx: 23,
+    descPx: 17,
+    sectionPx: 20,
+    timeColPx: 58,
+    minShrink: 0.45,
+    density: 1,
+    showKey: true,
+    showLength: true,
+    showDescriptions: true,
+    showSpecials: true,
+    specialsWidth: 0.55,
+    visibleWeeks: 'all',
+    showNotes: false,
+    showDigest: true,
+    showChecks: true,
+    showChanges: true,
+    showActuals: true,
+    showLastPlayed: true,
+    showTeams: true,
+    teamsWidthPct: 50,
+    hiddenTeams: [],
+    teamTextPx: 15,
+  },
 };
 
 /** Section keys usable with the reset action. */

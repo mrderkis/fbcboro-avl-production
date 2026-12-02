@@ -1,5 +1,8 @@
 'use server';
 
+import { readFile } from 'fs/promises';
+import path from 'path';
+import type { DataPool } from '@/lib/pco';
 import {
   readStagePositions,
   writeStagePositions,
@@ -14,6 +17,51 @@ import { getIo } from '@/lib/io-singleton';
 
 export async function getStagePositions() {
   return readStagePositions();
+}
+
+const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+
+/** Same shape StagePlot.tsx server-renders — kept in sync deliberately. */
+export interface StageMemberDTO {
+  id:            string;
+  name:          string;
+  position:      string;
+  team:          'Vocalists' | 'Band';
+  micAssignment: string | null;
+}
+
+/**
+ * The *whole* current roster, read from the local data-pool.json (no PCO call —
+ * the 5-minute server-side sync already keeps that file fresh).
+ *
+ * The canvas previously only patched name/position onto members it already had,
+ * so anyone added to or dropped from the plan after the page loaded never showed
+ * up on the kiosk screens until someone reloaded the browser. Returning the full
+ * list lets the canvas add and remove pucks hands-free.
+ */
+export async function loadStageMembersAction(): Promise<StageMemberDTO[]> {
+  let parsed: Partial<DataPool> = {};
+  try {
+    parsed = JSON.parse(await readFile(DATA_POOL_PATH, 'utf-8')) as Partial<DataPool>;
+  } catch {
+    return [];
+  }
+
+  const toMember = (
+    m: { id: string; name: string; position: string; micAssignment: string | null },
+    team: 'Vocalists' | 'Band',
+  ): StageMemberDTO => ({
+    id:            m.id,
+    name:          m.name,
+    position:      m.position,
+    team,
+    micAssignment: m.micAssignment || null,
+  });
+
+  return [
+    ...(parsed.vocalists ?? []).map(m => toMember(m, 'Vocalists')),
+    ...(parsed.band      ?? []).map(m => toMember(m, 'Band')),
+  ];
 }
 
 // ─── Scene management ──────────────────────────────────────────────────────────

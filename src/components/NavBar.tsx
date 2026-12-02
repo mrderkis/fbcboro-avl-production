@@ -19,6 +19,7 @@ const NAV_LINKS = [
   { href: '/matrix/production',  label: 'PRODUCTION' },
   { href: '/matrix/broadcast',   label: 'BROADCAST'  },
   { href: '/matrix/admin',       label: 'DISPLAYS'   },
+  { href: '/production-meeting', label: 'PROD MTG'   },
   { href: '/config',             label: 'CONFIG'     },
   { href: '/admin',              label: 'ADMIN'      },
 ];

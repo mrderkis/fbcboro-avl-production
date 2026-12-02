@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition, useCallback } from 'react';
 import Link from 'next/link';
-import { syncAction } from '@/app/actions/pco';
+import { syncAction, refreshPeopleAction } from '@/app/actions/pco';
 import { syncGoogleSheetAction } from '@/app/actions/googleSheet';
 import {
   savePcoSettingsAction,
@@ -214,6 +214,7 @@ export function AdminClient({ initial, lastSynced }: Props) {
   const [pcoSaving,      startPcoSave]      = useTransition();
   const [syncing,        startSync]         = useTransition();
   const [sheetSyncing,   startSheetSync]    = useTransition();
+  const [peopleRefreshing, startPeopleRefresh] = useTransition();
 
   const handleSavePco = useCallback(() => {
     startPcoSave(async () => {
@@ -228,6 +229,19 @@ export function AdminClient({ initial, lastSynced }: Props) {
       push(r.success ? 'PCO sync complete.' : (r.error ?? 'Sync failed'), r.success);
     });
   }, []);
+
+  // People (names, nicknames, avatars) come from people.json, which webhooks
+  // are supposed to keep current. When they aren't arriving this is the only way
+  // to pick up a nickname someone changed in PCO.
+  const handleRefreshPeople = useCallback(() => {
+    startPeopleRefresh(async () => {
+      const r = await refreshPeopleAction();
+      push(
+        r.success ? `People cache refreshed — ${r.count ?? 0} people.` : (r.error ?? 'Refresh failed'),
+        r.success,
+      );
+    });
+  }, [push]);
 
   const handleSyncSheet = useCallback(() => {
     startSheetSync(async () => {
@@ -411,6 +425,7 @@ export function AdminClient({ initial, lastSynced }: Props) {
               {btn(pcoSaving ? 'Saving…' : 'Save PCO Settings', handleSavePco, pcoSaving)}
               {btn(syncing ? 'Syncing…' : 'Manual Sync →', handleSync, syncing, 'ghost')}
               {btn(sheetSyncing ? 'Syncing Sheet…' : 'Sync Google Sheet →', handleSyncSheet, sheetSyncing, 'ghost')}
+              {btn(peopleRefreshing ? 'Refreshing People…' : 'Refresh People Cache →', handleRefreshPeople, peopleRefreshing, 'ghost')}
             </div>
           </div>
         </Section>

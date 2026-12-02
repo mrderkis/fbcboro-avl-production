@@ -34,10 +34,10 @@ export const monitorLayout = {
    *   c = channel, 1 or 2
    *
    * Receivers in settings.json today (matches default mapping):
-   *   R1 = 192.168.7.11   R5 = 192.168.7.15
-   *   R2 = 192.168.7.12   R6 = 192.168.7.16
-   *   R3 = 192.168.7.13   R7 = 192.168.7.17  (channels named MC1 / MC2)
-   *   R4 = 192.168.7.14   R8 = 192.168.7.18  (channels named MC3 / ACOUSTIC)
+   *   R1 = 192.168.121.11   R5 = 192.168.121.15
+   *   R2 = 192.168.121.12   R6 = 192.168.121.16
+   *   R3 = 192.168.121.13   R7 = 192.168.121.17  (channels named MC1 / MC2)
+   *   R4 = 192.168.121.14   R8 = 192.168.121.18  (channels named MC3 / ACOUSTIC)
    *
    * You can also drop raw keys ('RF1', 'MC1', 'ACOUSTIC') directly into the
    * array if you prefer those over the R<n>.<c> shorthand. Empty string '' to
@@ -80,4 +80,26 @@ export const CARD_SCALE = monitorLayout.cardWidthPx / 235;
 /** Round helper for scaled pixel values. */
 export function px(v: number): number {
   return Math.round(v * CARD_SCALE);
+}
+
+/**
+ * The two monitors' slot lists resolved to rfKeys, in display order, with blank
+ * and unresolvable slots dropped.
+ *
+ * Both monitors need BOTH lists: the acoustic-adjacency layout treats monitor1 +
+ * monitor2 as one continuous board, so a vocalist who is also on acoustic has
+ * their mic moved from monitor1 into the slot before ACOUSTIC on monitor2.
+ */
+export function resolveBoardSlots(
+  receiverIps: string[],
+  ipChannelToRf: Record<string, string>,
+): { monitor1: string[]; monitor2: string[] } {
+  const resolve = (slots: string[]) =>
+    slots
+      .map(slot => resolveSlot(slot, receiverIps, ipChannelToRf))
+      .filter((k): k is string => k !== null);
+  return {
+    monitor1: resolve(monitorLayout.monitor1Slots),
+    monitor2: resolve(monitorLayout.monitor2Slots),
+  };
 }

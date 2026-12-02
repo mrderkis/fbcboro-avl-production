@@ -1,0 +1,294 @@
+{
+  "planId": "92561278",
+  "planTitle": "Chapter 1 - Mark Santana",
+  "planDate": "2026-11-29T08:15:00Z",
+  "lastSynced": "2026-11-30T04:56:43.068Z",
+  "vocalists": [
+    {
+      "id": "1390937283",
+      "personId": "19077821",
+      "name": "Chase Boatright",
+      "team": "Vocalists",
+      "position": "RF1 - FRONTLINE",
+      "micAssignment": "RF1",
+      "status": "C"
+    },
+    {
+      "id": "1390940532",
+      "personId": "5863985",
+      "name": "Nancy Smith",
+      "nickname": "NANCY S",
+      "team": "Vocalists",
+      "position": "RF10 - 8:15 BGV - ALTO",
+      "micAssignment": "RF10",
+      "status": "C"
+    },
+    {
+      "id": "1390940719",
+      "personId": "80878879",
+      "name": "Don Smith",
+      "nickname": "DON",
+      "team": "Vocalists",
+      "position": "RF11 - 8:15 BGV - TENOR/BASS",
+      "micAssignment": "RF11",
+      "status": "C"
+    },
+    {
+      "id": "1390937403",
+      "personId": "167313223",
+      "name": "Colin Steward",
+      "nickname": "COLIN S",
+      "team": "Vocalists",
+      "position": "RF2 - FRONTLINE",
+      "micAssignment": "RF2",
+      "status": "C"
+    },
+    {
+      "id": "1393909314",
+      "personId": "5863869",
+      "name": "Mandy Fortune",
+      "nickname": "MANDY",
+      "team": "Vocalists",
+      "position": "RF3 - FRONTLINE",
+      "micAssignment": "RF3",
+      "status": "C"
+    },
+    {
+      "id": "1390938698",
+      "personId": "1729598",
+      "name": "Amber Sapp",
+      "nickname": "AMBER S",
+      "team": "Vocalists",
+      "position": "RF4 - FRONTLINE",
+      "micAssignment": "RF4",
+      "status": "C"
+    },
+    {
+      "id": "1390939071",
+      "personId": "69576359",
+      "name": "Wendy Hitchcock",
+      "nickname": "WENDY",
+      "team": "Vocalists",
+      "position": "RF5 - BGV - SOPRANO",
+      "micAssignment": "RF5",
+      "status": "C"
+    },
+    {
+      "id": "1390939277",
+      "personId": "132776568",
+      "name": "Mariah Voiselle",
+      "team": "Vocalists",
+      "position": "RF6 - BGV - ALTO",
+      "micAssignment": "RF6",
+      "status": "C"
+    },
+    {
+      "id": "1390939483",
+      "personId": "5101806",
+      "name": "Ray Braddy",
+      "team": "Vocalists",
+      "position": "RF7 - BGV - TENOR",
+      "micAssignment": "RF7",
+      "status": "C"
+    },
+    {
+      "id": "1390939675",
+      "personId": "5863945",
+      "name": "Ron Price",
+      "nickname": "RON P",
+      "team": "Vocalists",
+      "position": "RF8 - BGV - BASS",
+      "micAssignment": "RF8",
+      "status": "C"
+    },
+    {
+      "id": "1390939795",
+      "personId": "5863793",
+      "name": "Melanie Braddy",
+      "nickname": "MEL",
+      "team": "Vocalists",
+      "position": "RF9 - 8:15 BGV - SOPRANO",
+      "micAssignment": "RF9",
+      "status": "C"
+    }
+  ],
+  "band": [
+    {
+      "id": "1387849270",
+      "personId": "167313223",
+      "name": "Colin Steward",
+      "nickname": "COLIN S",
+      "team": "Band",
+      "position": "Acoustic",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1387849863",
+      "personId": "4579704",
+      "name": "Paul Reaves",
+      "team": "Band",
+      "position": "Bass Guitar",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1379545995",
+      "personId": "178095533",
+      "name": "Payton Miller",
+      "team": "Band",
+      "position": "Drums",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1387849436",
+      "personId": "57613183",
+      "name": "Frank Fortune",
+      "team": "Band",
+      "position": "EG1",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1387849559",
+      "personId": "143773834",
+      "name": "Riley Loyd",
+      "nickname": "RILEY L",
+      "team": "Band",
+      "position": "EG2",
+      "micAssignment": null,
+      "status": "C"
+    },
+    {
+      "id": "1387849796",
+      "personId": "8230386",
+      "name": "Paige Sutcliff",
+      "team": "Band",
+      "position": "Piano",
+      "micAssignment": null,
+      "status": "C"
+    }
+  ],
+  "additionalSeating": [],
+  "college": {
+    "planId": "92342139",
+    "planTitle": "Week 10 - College Worship",
+    "planDate": "2026-11-19T19:00:00Z",
+    "lastSynced": "2026-11-20T04:47:38.595Z",
+    "members": [
+      {
+        "personId": "167313223",
+        "name": "Colin Steward",
+        "nickname": "COLIN S",
+        "position": "AG",
+        "status": "U"
+      },
+      {
+        "personId": "168075295",
+        "name": "Kallie Fulcher",
+        "position": "Bass",
+        "status": "U"
+      },
+      {
+        "personId": "143773834",
+        "name": "Riley Loyd",
+        "nickname": "RILEY L",
+        "position": "EG1",
+        "status": "U"
+      },
+      {
+        "personId": "159449936",
+        "name": "Makensie Carpenter",
+        "position": "Keys",
+        "status": "U"
+      },
+      {
+        "personId": "166942042",
+        "name": "Kayla Petrey",
+        "position": "Vox",
+        "status": "U"
+      },
+      {
+        "personId": "166942132",
+        "name": "Tyler Thigpen",
+        "position": "Vox",
+        "status": "U"
+      },
+      {
+        "personId": "167313223",
+        "name": "Colin Steward",
+        "nickname": "COLIN S",
+        "position": "Worship Leader",
+        "status": "U"
+      },
+      {
+        "personId": "79555430",
+        "name": "Derrick Mathis",
+        "position": "Drums",
+        "status": "U"
+      }
+    ]
+  },
+  "songAssignments": [
+    {
+      "song": "To God Be The Glory",
+      "leader": "Chase Boatright",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Chase Boatright",
+          "role": "Lead"
+        }
+      ]
+    },
+    {
+      "song": "You've Already Won",
+      "leader": "Colin Steward",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Colin Steward",
+          "role": "Lead"
+        }
+      ]
+    },
+    {
+      "song": "Bless God",
+      "leader": "Colin",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Colin",
+          "role": "Lead"
+        }
+      ]
+    },
+    {
+      "song": "Is He Worthy",
+      "leader": "Colin Steward",
+      "role": "",
+      "leaders": [
+        {
+          "name": "Colin Steward",
+          "role": ""
+        }
+      ]
+    },
+    {
+      "song": "I Surrender All",
+      "leader": "Chase Boatright",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Chase Boatright",
+          "role": "Lead"
+        },
+        {
+          "name": "Paige Sutcliff",
+          "role": ""
+        }
+      ]
+    }
+  ]
+}

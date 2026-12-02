@@ -6,9 +6,11 @@ import path from 'path';
 import type { DataPool } from '@/lib/pco';
 import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
-import { monitorLayout, resolveSlot } from '@/config/monitorLayout';
+import { resolveBoardSlots } from '@/config/monitorLayout';
+import { findAcousticVocalistRf, resolveAcousticRf } from '@/app/mic-check/acousticSwap';
 import { readUiConfig } from '@/lib/uiConfig';
 import type { CardState } from '@/app/micboard/MicboardClient';
+import { applySheetRoster } from '@/lib/sheetRoster';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
@@ -54,10 +56,12 @@ export default async function Monitor1Page() {
     pool = JSON.parse(raw) as PoolShape;
   } catch { /* missing or malformed pool */ }
 
-  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string }>();
+  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string; status?: string }>();
   for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
-    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname });
+    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname, status: m.status });
   }
+  // RF_IEM sheet overrides PCO: "NA" vacates a mic, sheet names fill empty ones.
+  const vacant = await applySheetRoster(rfAssignments);
 
   const hwNames = pool.hardwareNames ?? {};
 
@@ -75,7 +79,8 @@ export default async function Monitor1Page() {
       name:          assignment?.name     ?? '',
       nickname:      assignment?.nickname,
       position:      assignment?.position ?? '',
-      hardwareName:  hwNames[rfKey]       ?? '',
+      hardwareName:  vacant.has(rfKey) ? '' : (hwNames[rfKey] ?? ''),
+      vacant:        vacant.has(rfKey),
       battery:       null,
       mute:          null,
       signal:        null,
@@ -84,22 +89,28 @@ export default async function Monitor1Page() {
       frequency:     freqMap[rfKey]       ?? null,
       receiverIp:    ipCh?.ip ?? null,
       receiverCh:    ipCh?.ch ?? null,
+      status:        assignment?.status,
     };
   });
 
-  // Build cards in the exact order specified by monitor1Slots in the config.
-  // Each slot resolves to an rfKey via the channel map; missing receivers and
-  // blank slots ('') drop out of the row.
-  const receiverIps  = settings.receivers.map(r => r.ip);
-  const cardByRfKey  = new Map(allCards.map(c => [c.rfKey, c]));
-  const monitor1Cards = monitorLayout.monitor1Slots
-    .map(slot => resolveSlot(slot, receiverIps, ipChannelToRf))
-    .map(rfKey => (rfKey ? cardByRfKey.get(rfKey) : undefined))
-    .filter((c): c is CardState => c !== undefined);
+  // Slot-driven layout — see /src/config/monitorLayout.ts for the order lists.
+  // Both monitors' slot lists go to the client: the acoustic-adjacency swap
+  // treats the two screens as one board, so a card can move between them.
+  const receiverIps = settings.receivers.map(r => r.ip);
+  const boardSlots  = resolveBoardSlots(receiverIps, ipChannelToRf);
+  const acousticPco = findAcousticVocalistRf([...(pool.vocalists ?? []), ...(pool.band ?? [])]);
+  // Pair only when the SAME person is on the vocal mic and acoustic, judged on
+  // the effective names (PCO + RF_IEM sheet), so a sheet swap can't mis-pair.
+  const acousticRf  = resolveAcousticRf(
+    acousticPco,
+    Object.fromEntries([...rfAssignments].map(([k, a]) => [k, a.name])),
+  );
 
   return (
     <MonitorDisplayClient
-      initialCards={monitor1Cards}
+      initialCards={allCards}
+      boardSlots={boardSlots}
+      initialAcousticRf={acousticRf}
       ipChannelToRf={ipChannelToRf}
       bgImage="/background/LEFT SCREEN.png"
       photoMap={photoMap}

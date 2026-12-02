@@ -42,6 +42,12 @@ const NAV_GROUPS: { heading: string; links: { href: string; label: string; desc:
     ],
   },
   {
+    heading: 'Planning',
+    links: [
+      { href: '/production-meeting', label: 'Production Meeting', desc: 'Run sheets — last, this & next week' },
+    ],
+  },
+  {
     heading: 'Configuration',
     links: [
       { href: '/config',      label: 'Display Config', desc: 'Card sizes, image scale, live show' },

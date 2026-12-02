@@ -8,9 +8,12 @@ import { fetchPlanItems } from '@/lib/pco';
 import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import { MonitorDisplayClient } from '@/components/MonitorDisplayClient';
 import { PlanOrderPanel } from '@/components/PlanOrderPanel';
-import { monitorLayout, resolveSlot } from '@/config/monitorLayout';
+import { resolveBoardSlots } from '@/config/monitorLayout';
+import { findAcousticVocalistRf, resolveAcousticRf } from '@/app/mic-check/acousticSwap';
 import { readUiConfig } from '@/lib/uiConfig';
 import type { CardState } from '@/app/micboard/MicboardClient';
+import { applySheetRoster } from '@/lib/sheetRoster';
+import { readRuntime, type ArchivedItem } from '@/lib/live/runtimeStore';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
@@ -54,10 +57,12 @@ export default async function Monitor2Page() {
     pool = JSON.parse(raw) as PoolShape;
   } catch { /* missing or malformed pool */ }
 
-  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string }>();
+  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string; status?: string }>();
   for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
-    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname });
+    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname, status: m.status });
   }
+  // RF_IEM sheet overrides PCO: "NA" vacates a mic, sheet names fill empty ones.
+  const vacant = await applySheetRoster(rfAssignments);
 
   const hwNames = pool.hardwareNames ?? {};
 
@@ -75,7 +80,8 @@ export default async function Monitor2Page() {
       name:          assignment?.name     ?? '',
       nickname:      assignment?.nickname,
       position:      assignment?.position ?? '',
-      hardwareName:  hwNames[rfKey]       ?? '',
+      hardwareName:  vacant.has(rfKey) ? '' : (hwNames[rfKey] ?? ''),
+      vacant:        vacant.has(rfKey),
       battery:       null,
       mute:          null,
       signal:        null,
@@ -84,32 +90,53 @@ export default async function Monitor2Page() {
       frequency:     freqMap[rfKey]       ?? null,
       receiverIp:    ipCh?.ip ?? null,
       receiverCh:    ipCh?.ch ?? null,
+      status:        assignment?.status,
     };
   });
 
-  // Slot-driven layout — see /src/config/monitorLayout.ts for the order list.
-  const receiverIps   = settings.receivers.map(r => r.ip);
-  const cardByRfKey   = new Map(allCards.map(c => [c.rfKey, c]));
-  const monitor2Cards = monitorLayout.monitor2Slots
-    .map(slot => resolveSlot(slot, receiverIps, ipChannelToRf))
-    .map(rfKey => (rfKey ? cardByRfKey.get(rfKey) : undefined))
-    .filter((c): c is CardState => c !== undefined);
+  // Slot-driven layout — see /src/config/monitorLayout.ts for the order lists.
+  // Both monitors' slot lists go to the client: the acoustic-adjacency swap
+  // treats the two screens as one board, so a card can move between them.
+  const receiverIps = settings.receivers.map(r => r.ip);
+  const boardSlots  = resolveBoardSlots(receiverIps, ipChannelToRf);
+  const acousticPco = findAcousticVocalistRf([...(pool.vocalists ?? []), ...(pool.band ?? [])]);
+  // Pair only when the SAME person is on the vocal mic and acoustic, judged on
+  // the effective names (PCO + RF_IEM sheet), so a sheet swap can't mis-pair.
+  const acousticRf  = resolveAcousticRf(
+    acousticPco,
+    Object.fromEntries([...rfAssignments].map(([k, a]) => [k, a.name])),
+  );
 
-  // Plan items for the right-side info panel. fetchPlanItems is cached and
-  // honors the Sunday quiet window — it returns an empty array if PCO is
-  // unreachable, which simply renders an empty panel.
+  // Plan items for the right-side info panel — seeds the first paint only.
+  // After that PlanOrderPanel updates itself from the `pco:sync` socket event,
+  // so a reordered plan reaches the screen without a refresh.
+  //
+  // Prefer the plan snapshot already saved in live-runtime.json (written by the
+  // Live operator from data it already pulled), so this page never blocks on a
+  // Planning Center round trip. Only when there's no snapshot for the current
+  // plan do we fall back to fetchPlanItems (cached; empty array if PCO is down).
   let planItems: PcoPlanItem[] = [];
   if (pool.planId) {
     try {
-      planItems = await fetchPlanItems(pool.planId);
-    } catch (err) {
-      console.warn('[monitor2] fetchPlanItems failed:', err instanceof Error ? err.message : err);
+      const runtime = await readRuntime();
+      const snapshot = runtime.plans[pool.planId]?.items ?? [];
+      planItems = snapshot.map(toPlanItem);
+    } catch { /* unreadable runtime — fall through to PCO */ }
+
+    if (planItems.length === 0) {
+      try {
+        planItems = await fetchPlanItems(pool.planId);
+      } catch (err) {
+        console.warn('[monitor2] fetchPlanItems failed:', err instanceof Error ? err.message : err);
+      }
     }
   }
 
   return (
     <MonitorDisplayClient
-      initialCards={monitor2Cards}
+      initialCards={allCards}
+      boardSlots={boardSlots}
+      initialAcousticRf={acousticRf}
       ipChannelToRf={ipChannelToRf}
       bgImage="/background/RIGHT SCREEN.png"
       photoMap={photoMap}
@@ -125,4 +152,20 @@ export default async function Monitor2Page() {
       }
     />
   );
+}
+
+/** live-runtime.json snapshot item -> the shape PlanOrderPanel renders.
+ *  Snapshot items are stored in plan order, so position stands in for PCO's
+ *  `sequence`; header items carry no `header` of their own. */
+function toPlanItem(item: ArchivedItem, index: number): PcoPlanItem {
+  const t = (item.itemType ?? 'item').toLowerCase();
+  const itemType: PcoPlanItem['itemType'] =
+    t === 'song' || t === 'header' || t === 'media' ? t : 'item';
+  return {
+    id:       item.id,
+    title:    item.title,
+    sequence: index + 1,
+    itemType,
+    header:   itemType === 'header' ? null : (item.header ?? null),
+  };
 }

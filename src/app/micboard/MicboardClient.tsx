@@ -73,6 +73,10 @@ export interface CardState {
   frequency: number | null; // Operating frequency in MHz (from settings, optionally overridden by SSC)
   receiverIp: string | null;
   receiverCh: 1 | 2 | null;
+  /** PCO scheduling status: 'C' confirmed, 'U' unconfirmed, 'D' declined. */
+  status?: string;
+  /** RF_IEM sheet says "NA" for this mic — nobody on it; ignore the TX name. */
+  vacant?: boolean;
 }
 
 type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
@@ -206,7 +210,7 @@ function RsqiMeter({ signal }: { signal: number | null }) {
 
 // ─── TV Variant Card ──────────────────────────────────────────────────────────
 // Primary name = hardware name (what's programmed into the transmitter).
-// "Assigned To" label shows the PCO name when it differs (mismatch).
+// "Assigned To" label always shows the PCO name.
 // Singer photo fills the body section; black header/footer remain opaque.
 
 export const MonitorCard = memo(function MonitorCard({
@@ -220,13 +224,16 @@ export const MonitorCard = memo(function MonitorCard({
   const muteLabel  = getMuteLabel(offline, rxMute, txMute, muteConfig);
   const primaryName    = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
   const isInstrument   = !card.name && !!card.position;
-  const pcoTrunc       = card.name.slice(0, 8).toLowerCase().trim();
-  const isMismatched   = !!(card.name && (
+  // Transmitter name vs PCO name. Deliberately NOT surfaced as a "mismatch"
+  // warning: Sennheiser TX names cap at 8 chars, so they legitimately differ
+  // ("Matt" vs "Matthew Derkis") and the alarm fired on every power-on. Kept
+  // only to decide whether the PUSH TO MIC rename button is worth offering.
+  const nameDiffers    = !!(card.name && (
     !card.hardwareName ||
-    card.hardwareName.toLowerCase().trim() !== pcoTrunc
+    card.hardwareName.toLowerCase().trim() !== card.name.slice(0, 8).toLowerCase().trim()
   ));
 
-  const borderColor = offline ? '#27272a' : isMismatched ? '#f59e0b' : '#ffffff';
+  const borderColor = offline ? '#27272a' : '#ffffff';
   const photo       = lookupPhoto(card.hardwareName, photoMap, card.name);
 
   return (
@@ -244,7 +251,6 @@ export const MonitorCard = memo(function MonitorCard({
         display:         'flex',
         flexDirection:   'column',
         overflow:        'hidden',
-        animation:        isMismatched ? 'amberPulse 2.5s ease-in-out infinite' : undefined,
       }}
     >
       {/* ── Header (solid black — always readable) ── */}
@@ -260,7 +266,6 @@ export const MonitorCard = memo(function MonitorCard({
       }}>
         <div className="flex justify-between items-baseline">
           <span className="text-cyan-400 font-bold text-lg uppercase leading-none">{card.rfKey}</span>
-          {isMismatched && <span className="text-amber-500 text-[10px] font-black animate-pulse">MISMATCH</span>}
         </div>
         <h2 className="text-white text-lg font-bold truncate leading-tight uppercase">
           {primaryName}
@@ -346,12 +351,10 @@ export const MonitorCard = memo(function MonitorCard({
           </span>
         </div>
         <div className="flex flex-col gap-1 border-t border-zinc-800 pt-2">
-          {/* Assigned To — always show PCO name; amber + prominent when mismatched */}
+          {/* Assigned To — always show the PCO name */}
           <div className="flex justify-between">
             <span className="text-zinc-500 text-[10px] uppercase font-bold">Assigned To:</span>
-            <span className={`text-xs font-bold truncate max-w-[130px] text-right ${
-              isMismatched ? 'text-amber-400' : 'text-zinc-300'
-            }`}>
+            <span className="text-xs font-bold truncate max-w-[130px] text-right text-zinc-300">
               {card.name || '—'}
             </span>
           </div>
@@ -364,10 +367,24 @@ export const MonitorCard = memo(function MonitorCard({
           {matchedSongs.length > 0 && (
             <div className="mt-2 pt-2 border-t border-zinc-800 flex flex-col gap-1">
               {matchedSongs.map((sa, i) => (
-                <div key={i} className="flex items-start gap-1">
-                  <span className="text-cyan-400 text-[10px] font-bold shrink-0">♪</span>
-                  <span className="text-zinc-200 text-[10px] font-bold flex-1 truncate">{sa.song}</span>
-                  <span className="text-zinc-500 text-[9px] font-bold shrink-0 ml-1">{sa.role}</span>
+                <div key={i} className="flex flex-col">
+                  <div className="flex items-start gap-1">
+                    <span className="text-cyan-400 text-[10px] font-bold shrink-0">♪</span>
+                    <span className="text-zinc-200 text-[10px] font-bold flex-1 truncate">{sa.song}</span>
+                    {sa.role && (
+                      <span className="text-zinc-500 text-[9px] font-bold shrink-0 ml-1">{sa.role}</span>
+                    )}
+                  </div>
+                  {/* Who has the same song in the overflow room, so the person
+                      leading here knows who they are handing off to. */}
+                  {sa.additionalSeating && (
+                    <div className="flex items-center gap-1 pl-3">
+                      <span className="text-amber-400/80 text-[8px] font-black shrink-0 tracking-widest">AS</span>
+                      <span className="text-zinc-400 text-[9px] font-semibold truncate">
+                        {sa.additionalSeating.leader}
+                      </span>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -378,7 +395,7 @@ export const MonitorCard = memo(function MonitorCard({
       {/* ── Control Overlay (TV) ── */}
       {hasControl && !offline && (
         <div className="absolute bottom-0 left-0 right-0 flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10">
-          {isMismatched && (
+          {nameDiffers && (
             <button
               onClick={handleRename}
               disabled={renameStatus !== 'idle'}
@@ -418,13 +435,13 @@ const GridCard = memo(function GridCard({
   const muteLabel    = getMuteLabel(offline, rxMute, txMute, muteConfig);
   const primaryName  = formatDisplayName(card.hardwareName || card.name || card.position || 'UNASSIGNED');
   const isInstrument = !card.name && !!card.position;
-  const pcoTrunc     = card.name.slice(0, 8).toLowerCase().trim();
-  const isMismatched = !!(card.name && (
+  // See MonitorCard: silent affordance for PUSH TO MIC, never an alarm.
+  const nameDiffers  = !!(card.name && (
     !card.hardwareName ||
-    card.hardwareName.toLowerCase().trim() !== pcoTrunc
+    card.hardwareName.toLowerCase().trim() !== card.name.slice(0, 8).toLowerCase().trim()
   ));
 
-  const borderColor = offline ? '#27272a' : isMismatched ? '#f59e0b' : '#3f3f46';
+  const borderColor = offline ? '#27272a' : '#3f3f46';
   const filledBars  = card.signal !== null ? Math.floor(card.signal / 20) : 0;
 
   const batteryClass =
@@ -439,7 +456,6 @@ const GridCard = memo(function GridCard({
       className="group relative flex flex-col bg-black rounded-xl overflow-hidden border"
       style={{
         borderColor,
-        animation: isMismatched ? 'amberPulse 2.5s ease-in-out infinite' : undefined,
       }}
     >
       {/* ── Header: RF key + primary (hw) name ── */}
@@ -452,15 +468,10 @@ const GridCard = memo(function GridCard({
             <span className="text-cyan-400 font-black text-sm uppercase shrink-0">{card.rfKey}</span>
             <span className="text-white font-bold text-sm uppercase truncate">{primaryName}</span>
           </div>
-          {isMismatched && (
-            <span className="text-amber-500 text-[9px] font-black shrink-0 animate-pulse">MISMATCH</span>
-          )}
         </div>
-        {/* Assigned To label — always show PCO name, amber when mismatched */}
+        {/* Assigned To label — always show the PCO name */}
         {card.name && (
-          <span className={`text-[10px] font-bold truncate mt-0.5 ${
-            isMismatched ? 'text-amber-400' : 'text-zinc-500'
-          }`}>
+          <span className="text-[10px] font-bold truncate mt-0.5 text-zinc-500">
             Assigned: {card.name}
           </span>
         )}
@@ -531,10 +542,18 @@ const GridCard = memo(function GridCard({
         {matchedSongs.length > 0 && (
           <div className="flex flex-col gap-0.5 mb-1.5">
             {matchedSongs.map((sa, i) => (
-              <div key={i} className="flex items-center gap-1 text-[9px] font-bold">
-                <span className="text-teal-400/70 shrink-0">♪</span>
-                <span className="text-zinc-300 truncate">{sa.song}</span>
-                <span className="text-zinc-500 shrink-0">· {sa.role}</span>
+              <div key={i} className="flex flex-col">
+                <div className="flex items-center gap-1 text-[9px] font-bold">
+                  <span className="text-teal-400/70 shrink-0">♪</span>
+                  <span className="text-zinc-300 truncate">{sa.song}</span>
+                  {sa.role && <span className="text-zinc-500 shrink-0">· {sa.role}</span>}
+                </div>
+                {sa.additionalSeating && (
+                  <div className="flex items-center gap-1 pl-3 text-[8px] font-bold">
+                    <span className="text-amber-400/80 font-black shrink-0 tracking-widest">AS</span>
+                    <span className="text-zinc-400 truncate">{sa.additionalSeating.leader}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -548,7 +567,7 @@ const GridCard = memo(function GridCard({
       {/* ── Control Overlay (Grid) ── */}
       {hasControl && !offline && (
         <div className="absolute bottom-0 left-0 right-0 flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10">
-          {isMismatched && (
+          {nameDiffers && (
             <button
               onClick={handleRename}
               disabled={renameStatus !== 'idle'}
@@ -704,12 +723,6 @@ export function MicboardClient({
 
   return (
     <>
-      <style>{`
-        @keyframes amberPulse {
-          0%, 100% { box-shadow: 0 0 8px rgba(245,158,11,0.15); }
-          50%       { box-shadow: 0 0 32px rgba(245,158,11,0.7); }
-        }
-      `}</style>
       <div className="min-h-screen bg-black text-white p-6">
         <header className="flex justify-between items-center mb-8 border-b border-zinc-800 pb-4">
           <div>

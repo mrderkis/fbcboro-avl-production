@@ -15,10 +15,10 @@ import next from 'next';
 import { Server as SocketServer } from 'socket.io';
 import { receiverManager } from './src/lib/ssc';
 import { syncPCOToDataPool, fetchPlanItems } from './src/lib/pco';
+import type { PcoPlanItem } from './src/lib/pco';
 import * as pcoSync from './src/lib/pcoSyncService';
-import { runScheduledSyncIfDue } from './src/lib/googleSheetSync';
+import { describeSync, runScheduledSyncIfDue } from './src/lib/googleSheetSync';
 import { startPcoLogger }        from './src/lib/pcoApiLogger';
-import { isPcoBlackout }         from './src/lib/pcoBlackout';
 import { setIo } from './src/lib/io-singleton';
 import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
 import { readSettings, buildChannelMap } from './src/lib/settings';
@@ -92,16 +92,27 @@ async function checkSceneAutoAdvance(
 }
 
 function runPcoSync(io: IOServer, label: string): void {
-  if (isPcoBlackout()) {
-    console.log(`[PCO] ${label} sync skipped — Sunday quiet window (6:30 AM–12:35 PM)`);
-    return;
-  }
   syncPCOToDataPool()
-    .then(data => {
+    .then(async data => {
       console.log(`[PCO] ${label} sync complete`);
-      // Push the fresh song-leader assignments to all connected monitor clients
-      // so they update without needing a browser refresh.
-      io.emit('pco:sync', { songAssignments: data.songAssignments ?? [] });
+
+      // Plan order for /monitor2's right-hand panel. syncPCOToDataPool just
+      // dropped the items cache, so this is a fresh read of the live plan.
+      // checkSceneAutoAdvance's own fetchPlanItems call below then hits cache,
+      // so this costs at most one extra PCO request per sync interval.
+      let planItems: PcoPlanItem[] = [];
+      if (data.planId) {
+        try {
+          planItems = await fetchPlanItems(data.planId);
+        } catch (err) {
+          console.warn(`[PCO] ${label} plan-items fetch failed:`, err instanceof Error ? err.message : err);
+        }
+      }
+
+      // Push fresh song-leader assignments and plan order to all connected
+      // clients so they update without needing a browser refresh.
+      io.emit('pco:sync', { songAssignments: data.songAssignments ?? [], planItems });
+
       checkSceneAutoAdvance(io, data.planId).catch((err: unknown) => {
         console.warn('[Stage] Scene auto-advance error:', err instanceof Error ? err.message : err);
       });
@@ -220,7 +231,7 @@ app.prepare().then(async () => {
   //    Window: Mon–Sat 05:00–22:00; Sun 04:00–14:00 (handled in googleSheetSync).
   setInterval(() => {
     runScheduledSyncIfDue().then((r) => {
-      if (r) console.log(`[gsheet] hourly sync: wrote ${r.rowsWritten}, cleared ${r.rowsCleared}`);
+      if (r) console.log(`[gsheet] hourly sync: ${describeSync(r)}`);
     }).catch((err: unknown) => {
       console.error('[gsheet] hourly sync failed:', err instanceof Error ? err.message : err);
     });

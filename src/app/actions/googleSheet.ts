@@ -1,6 +1,6 @@
 'use server';
 
-import { runSync } from '@/lib/googleSheetSync';
+import { describeSync, runSync } from '@/lib/googleSheetSync';
 
 export async function syncGoogleSheetAction(): Promise<{
   success: boolean;
@@ -11,7 +11,7 @@ export async function syncGoogleSheetAction(): Promise<{
     const r = await runSync();
     return {
       success: true,
-      message: `Wrote ${r.rowsWritten} mic name(s), cleared ${r.rowsCleared}.`,
+      message: describeSync(r),
     };
   } catch (err) {
     return {

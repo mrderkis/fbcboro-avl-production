@@ -1,0 +1,1518 @@
+{
+  "plans": [
+    {
+      "slot": "previous",
+      "slotLabel": "Last Week",
+      "id": "92561276",
+      "dates": "November 15, 2026",
+      "title": "- Dr. John",
+      "series": "Uncommon Acts",
+      "serviceTimes": [
+        {
+          "id": "229290706",
+          "startsAt": "2026-11-15T13:15:00Z"
+        },
+        {
+          "id": "229290707",
+          "startsAt": "2026-11-15T14:30:00Z"
+        },
+        {
+          "id": "229290708",
+          "startsAt": "2026-11-15T16:00:00Z"
+        }
+      ],
+      "items": [
+        {
+          "id": "1254489839",
+          "title": "Prelude",
+          "type": "header",
+          "sequence": 1,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-11-10T19:03:49Z"
+        },
+        {
+          "id": "1254490002",
+          "title": "Organ Prelude",
+          "type": "item",
+          "sequence": 2,
+          "lengthSec": 0,
+          "startsAt": "2026-11-15T13:15:00.000Z",
+          "description": "10 mins",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-10T19:04:29Z"
+        },
+        {
+          "id": "1244683622",
+          "title": "Announcements",
+          "type": "header",
+          "sequence": 3,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:36Z"
+        },
+        {
+          "id": "1244683648",
+          "title": "Announcement Video",
+          "type": "item",
+          "sequence": 4,
+          "lengthSec": 120,
+          "startsAt": "2026-11-15T13:15:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "CG1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-10-07T19:27:37Z"
+        },
+        {
+          "id": "1244683690",
+          "title": "Pastor Greeting and Welcome",
+          "type": "item",
+          "sequence": 5,
+          "lengthSec": 90,
+          "startsAt": "2026-11-15T13:17:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-15T11:16:19Z"
+        },
+        {
+          "id": "1253931995",
+          "title": "Parent-Child Dedication",
+          "type": "item",
+          "sequence": 6,
+          "lengthSec": 300,
+          "startsAt": "2026-11-15T13:18:30.000Z",
+          "description": "8:15am - Josh & Emily Brannen - Miles Ronald Brannen \n11am - Connor & Annalyn Pollman - Price James Pollman \n\nMic for Jessica\nJessica pray, JW say \"let's give a round of applause\"",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1\nMC2"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-15T13:13:12Z"
+        },
+        {
+          "id": "1244683736",
+          "title": "Congregational Praise",
+          "type": "header",
+          "sequence": 7,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:42Z"
+        },
+        {
+          "id": "1250279968",
+          "title": "Praise",
+          "type": "song",
+          "sequence": 8,
+          "lengthSec": 251,
+          "startsAt": "2026-11-15T13:23:30.000Z",
+          "description": "Lauren: Lead\n\nLauren brief welcome during intro - Start click when stands the congregation\n\nScripture: Psalm 150:6 - Lauren read\n\nCut ms. 69-177\n\nAdditional Seating: Grace lead\n*Welcome and Stand congregation once the click starts",
+          "keyName": "Bb-C",
+          "notes": [
+            {
+              "category": "Music Notes",
+              "content": "Cut ms. 69-177"
+            },
+            {
+              "category": "FOH Cue",
+              "content": "RF2\nRF3"
+            },
+            {
+              "category": "Vocals",
+              "content": "Hannah Leading"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 5"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-09T19:50:59Z"
+        },
+        {
+          "id": "1253934850",
+          "title": "Holy Holy Holy",
+          "type": "song",
+          "sequence": 9,
+          "lengthSec": 248,
+          "startsAt": "2026-11-15T13:27:41.000Z",
+          "description": "Jeff: Lead\n\nScripture: Isaiah 6:3 - Read during Intro.\n\nIntro will be ms. 7-10\nChord changes on ms. 22 - C, ms. 23 - Csus, ms. 24 - C, ms. 25 Csus \nCut ms. 64-67\n\nAdditional Seating: Sean lead\n*Sit congregation after song",
+          "keyName": "C-D",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 7"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-10T21:17:08Z"
+        },
+        {
+          "id": "1244683830",
+          "title": "Congregational Prayer Time",
+          "type": "header",
+          "sequence": 10,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:45Z"
+        },
+        {
+          "id": "1244683845",
+          "title": "Pastor Led Prayer Time",
+          "type": "item",
+          "sequence": 11,
+          "lengthSec": 240,
+          "startsAt": "2026-11-15T13:31:49.000Z",
+          "description": "LOTTIE MOON EMPHASIS\nJW Walk off",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 3"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-13T20:01:10Z"
+        },
+        {
+          "id": "1244683876",
+          "title": "Congregational Singing",
+          "type": "header",
+          "sequence": 12,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:47Z"
+        },
+        {
+          "id": "1250467377",
+          "title": "I Speak Jesus",
+          "type": "song",
+          "sequence": 13,
+          "lengthSec": 313,
+          "startsAt": "2026-11-15T13:35:49.000Z",
+          "description": "Caitlin: Lead\n\nPhilippians 2:10-11 on walls during Intro\n\nAdditional Seating: Grace lead\n*Stand congregation before song, Sit congregation after song",
+          "keyName": "E",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF4"
+            },
+            {
+              "category": "Vocals",
+              "content": "Grace Leading"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 8"
+            },
+            {
+              "category": "Production",
+              "content": "Jeff, Jordan, everyone.\nTight, tight wide"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-09T19:49:09Z"
+        },
+        {
+          "id": "1244683779",
+          "title": "Choir Song",
+          "type": "header",
+          "sequence": 14,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:44Z"
+        },
+        {
+          "id": "1250275101",
+          "title": "Still I Will Praise",
+          "type": "song",
+          "sequence": 15,
+          "lengthSec": 375,
+          "startsAt": "2026-11-15T13:41:02.000Z",
+          "description": "Trio: Amber, Lauren, Caitlin",
+          "keyName": "E",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "WM: 27\nWM: 28\nWM: 11"
+            },
+            {
+              "category": "Vocals",
+              "content": "Choir Lead\nAmy Thompson\nNancy Smith\nChristy Early"
+            },
+            {
+              "category": "Backgrounds",
+              "content": "Scripture: John 14:1 on screen during Intro"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 8"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-05T21:39:48Z"
+        },
+        {
+          "id": "1244683913",
+          "title": "Message",
+          "type": "header",
+          "sequence": 16,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:51Z"
+        },
+        {
+          "id": "1244683932",
+          "title": "Sermon",
+          "type": "item",
+          "sequence": 17,
+          "lengthSec": 1680,
+          "startsAt": "2026-11-15T13:47:17.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-10-07T19:27:54Z"
+        },
+        {
+          "id": "1244683958",
+          "title": "Commitment Song ",
+          "type": "header",
+          "sequence": 18,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:56Z"
+        },
+        {
+          "id": "1253953287",
+          "title": "Turn Your Eyes Upon Jesus",
+          "type": "song",
+          "sequence": 19,
+          "lengthSec": 0,
+          "startsAt": "2026-11-15T14:15:17.000Z",
+          "description": "Jeff lead",
+          "keyName": "F",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1\nNord"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-11-09T16:32:40Z"
+        },
+        {
+          "id": "1244683973",
+          "title": "Presentation of Decisions",
+          "type": "header",
+          "sequence": 20,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:59Z"
+        },
+        {
+          "id": "1244683978",
+          "title": "John Waters",
+          "type": "item",
+          "sequence": 21,
+          "lengthSec": 0,
+          "startsAt": "2026-11-15T14:15:17.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290706",
+            "229290707",
+            "229290708"
+          ],
+          "updatedAt": "2026-10-07T19:28:00Z"
+        }
+      ],
+      "totalLengthSec": 3617,
+      "exists": true
+    },
+    {
+      "slot": "current",
+      "slotLabel": "This Week",
+      "id": "92561277",
+      "dates": "November 22, 2026",
+      "title": "Nov 22nd",
+      "series": "",
+      "serviceTimes": [
+        {
+          "id": "229290715",
+          "startsAt": "2026-11-22T13:15:00Z"
+        },
+        {
+          "id": "229290716",
+          "startsAt": "2026-11-22T14:30:00Z"
+        },
+        {
+          "id": "229290717",
+          "startsAt": "2026-11-22T16:00:00Z"
+        }
+      ],
+      "items": [
+        {
+          "id": "1244683621",
+          "title": "Announcements",
+          "type": "header",
+          "sequence": 1,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:36Z"
+        },
+        {
+          "id": "1244683645",
+          "title": "Announcement Video",
+          "type": "item",
+          "sequence": 2,
+          "lengthSec": 120,
+          "startsAt": "2026-11-22T13:15:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "CG1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-10-07T19:27:37Z"
+        },
+        {
+          "id": "1244683664",
+          "title": "Pastor Greeting and Welcome",
+          "type": "item",
+          "sequence": 3,
+          "lengthSec": 90,
+          "startsAt": "2026-11-22T13:17:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-10-07T19:27:38Z"
+        },
+        {
+          "id": "1249806690",
+          "title": "Baptism",
+          "type": "item",
+          "sequence": 4,
+          "lengthSec": 0,
+          "startsAt": "2026-11-22T13:18:30.000Z",
+          "description": "11:00 - Addison McCool",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [
+            "229290717"
+          ],
+          "updatedAt": "2026-10-26T16:22:52Z"
+        },
+        {
+          "id": "1244683693",
+          "title": "Congregational Praise",
+          "type": "header",
+          "sequence": 5,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:39Z"
+        },
+        {
+          "id": "1253966892",
+          "title": "This Is Our God",
+          "type": "song",
+          "sequence": 6,
+          "lengthSec": 279,
+          "startsAt": "2026-11-22T13:18:30.000Z",
+          "description": "Jeff lead\n\nAdditional Seating: Colin lead",
+          "keyName": "Ab-A",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1"
+            },
+            {
+              "category": "Vocals",
+              "content": "Jeff Leading"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 5"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-11-09T20:50:07Z"
+        },
+        {
+          "id": "1254089527",
+          "title": "Jesus, Only Jesus",
+          "type": "song",
+          "sequence": 7,
+          "lengthSec": 318,
+          "startsAt": "2026-11-22T13:23:09.000Z",
+          "description": "Jeff and Jordan lead\nScripture: Romans 8:11 - On screen during Intro\n\nAdditional Seating: Colin and Olivia lead",
+          "keyName": "A",
+          "notes": [
+            {
+              "category": "Scripture",
+              "content": "Romans 8:11\n\nPhilippians 2:10-11"
+            },
+            {
+              "category": "FOH Cue",
+              "content": "RF1\nRF3"
+            },
+            {
+              "category": "Vocals",
+              "content": "Jordan - V1\nJeff - V2 to End"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 6"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-11-09T20:50:37Z"
+        },
+        {
+          "id": "1244683758",
+          "title": "Congregational Prayer Time",
+          "type": "header",
+          "sequence": 8,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:43Z"
+        },
+        {
+          "id": "1244683763",
+          "title": "Pastor Led Prayer Time",
+          "type": "item",
+          "sequence": 9,
+          "lengthSec": 240,
+          "startsAt": "2026-11-22T13:28:27.000Z",
+          "description": "First Responders Christmas Missions Project\n*Check for scripture or slide needed on screen*",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 3"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-10-08T15:59:58Z"
+        },
+        {
+          "id": "1244683786",
+          "title": "Congregational Singing",
+          "type": "header",
+          "sequence": 10,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:44Z"
+        },
+        {
+          "id": "1254086767",
+          "title": "Behold Him",
+          "type": "song",
+          "sequence": 11,
+          "lengthSec": 305,
+          "startsAt": "2026-11-22T13:32:27.000Z",
+          "description": "Harley lead\n\nAdditional Seating: Colin lead",
+          "keyName": "Eb",
+          "notes": [
+            {
+              "category": "Notes",
+              "content": "Scripture: Revelation 4:8b - \"Holy, Holy Holy.....\" on LED walls during Intro"
+            },
+            {
+              "category": "FOH Cue",
+              "content": "RF1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 7"
+            },
+            {
+              "category": "Production",
+              "content": "Tight shot of solo singer  at front of stage\nPiano & Violins featured in music"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-11-09T20:50:59Z"
+        },
+        {
+          "id": "1244683731",
+          "title": "Choir Song",
+          "type": "header",
+          "sequence": 12,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:42Z"
+        },
+        {
+          "id": "1253972688",
+          "title": "Revelation 19:1",
+          "type": "song",
+          "sequence": 13,
+          "lengthSec": 233,
+          "startsAt": "2026-11-22T13:37:32.000Z",
+          "description": "",
+          "keyName": "Db",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "Choir DCA"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 8"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-11-09T17:00:14Z"
+        },
+        {
+          "id": "1244683818",
+          "title": "Message",
+          "type": "header",
+          "sequence": 14,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:45Z"
+        },
+        {
+          "id": "1244683837",
+          "title": "Sermon",
+          "type": "item",
+          "sequence": 15,
+          "lengthSec": 1680,
+          "startsAt": "2026-11-22T13:41:25.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-10-07T19:27:46Z"
+        },
+        {
+          "id": "1244683862",
+          "title": "Commitment Song ",
+          "type": "header",
+          "sequence": 16,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:47Z"
+        },
+        {
+          "id": "1254095608",
+          "title": "Jesus Paid it All",
+          "type": "song",
+          "sequence": 17,
+          "lengthSec": 0,
+          "startsAt": "2026-11-22T14:09:25.000Z",
+          "description": "Jeff lead",
+          "keyName": "D",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1\nNord"
+            },
+            {
+              "category": "Vocals",
+              "content": "Jeff Leading"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-11-09T20:12:08Z"
+        },
+        {
+          "id": "1244683886",
+          "title": "Presentation of Decisions",
+          "type": "header",
+          "sequence": 18,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:48Z"
+        },
+        {
+          "id": "1244683893",
+          "title": "John Waters",
+          "type": "item",
+          "sequence": 19,
+          "lengthSec": 0,
+          "startsAt": "2026-11-22T14:09:25.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290715",
+            "229290716",
+            "229290717"
+          ],
+          "updatedAt": "2026-10-07T19:27:49Z"
+        }
+      ],
+      "totalLengthSec": 3265,
+      "exists": true
+    },
+    {
+      "slot": "next",
+      "slotLabel": "Next Week",
+      "id": "92561278",
+      "dates": "November 29, 2026",
+      "title": "Nov 29th",
+      "series": "",
+      "serviceTimes": [
+        {
+          "id": "229290723",
+          "startsAt": "2026-11-29T13:15:00Z"
+        },
+        {
+          "id": "229290724",
+          "startsAt": "2026-11-29T14:30:00Z"
+        },
+        {
+          "id": "229290725",
+          "startsAt": "2026-11-29T16:00:00Z"
+        }
+      ],
+      "items": [
+        {
+          "id": "1244683615",
+          "title": "Announcements",
+          "type": "header",
+          "sequence": 1,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:36Z"
+        },
+        {
+          "id": "1244683642",
+          "title": "Announcement Video",
+          "type": "item",
+          "sequence": 2,
+          "lengthSec": 120,
+          "startsAt": "2026-11-29T13:15:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "CG1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-10-07T19:27:37Z"
+        },
+        {
+          "id": "1244683684",
+          "title": "Pastor Greeting and Welcome",
+          "type": "item",
+          "sequence": 3,
+          "lengthSec": 90,
+          "startsAt": "2026-11-29T13:17:00.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 1"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-10-07T19:27:39Z"
+        },
+        {
+          "id": "1244683728",
+          "title": "Congregational Praise",
+          "type": "header",
+          "sequence": 4,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:41Z"
+        },
+        {
+          "id": "1254100298",
+          "title": "To God Be The Glory",
+          "type": "song",
+          "sequence": 5,
+          "lengthSec": 291,
+          "startsAt": "2026-11-29T13:18:30.000Z",
+          "description": "Chase lead",
+          "keyName": "F-G",
+          "notes": [
+            {
+              "category": "Scripture",
+              "content": "Psalm 100:1-2 on walls during Intro - Jeff read"
+            },
+            {
+              "category": "FOH Cue",
+              "content": "RF1"
+            },
+            {
+              "category": "Vocals",
+              "content": "Jeff Leading"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 5"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-11-09T20:37:23Z"
+        },
+        {
+          "id": "1254105791",
+          "title": "You've Already Won",
+          "type": "song",
+          "sequence": 6,
+          "lengthSec": 363,
+          "startsAt": "2026-11-29T13:23:21.000Z",
+          "description": "Colin lead",
+          "keyName": "Bb",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1"
+            },
+            {
+              "category": "Vocals",
+              "content": "Harley Lead"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 7"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-11-09T20:37:29Z"
+        },
+        {
+          "id": "1244683809",
+          "title": "Congregational Prayer Time",
+          "type": "header",
+          "sequence": 7,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:45Z"
+        },
+        {
+          "id": "1244683820",
+          "title": "Pastor Led Prayer Time",
+          "type": "item",
+          "sequence": 8,
+          "lengthSec": 240,
+          "startsAt": "2026-11-29T13:29:24.000Z",
+          "description": "Q&A with Dave and Missionary\n\n*Check for scripture or slide needed on screen*",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 3"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-10-07T19:29:12Z"
+        },
+        {
+          "id": "1244683854",
+          "title": "Congregational Singing",
+          "type": "header",
+          "sequence": 9,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:46Z"
+        },
+        {
+          "id": "1254108697",
+          "title": "Bless God",
+          "type": "song",
+          "sequence": 10,
+          "lengthSec": 353,
+          "startsAt": "2026-11-29T13:33:24.000Z",
+          "description": "Hannah lead",
+          "keyName": "F",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF3\nRF9"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 7"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-11-09T20:37:39Z"
+        },
+        {
+          "id": "1244683765",
+          "title": "Choir Song",
+          "type": "header",
+          "sequence": 11,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:44Z"
+        },
+        {
+          "id": "1253973223",
+          "title": "Is He Worthy",
+          "type": "song",
+          "sequence": 12,
+          "lengthSec": 302,
+          "startsAt": "2026-11-29T13:39:17.000Z",
+          "description": "Solo: Colin\n\nChase lead Choir",
+          "keyName": "C",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "WM: 10"
+            },
+            {
+              "category": "Vocals",
+              "content": "Harley Solo"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 7"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-11-09T20:35:19Z"
+        },
+        {
+          "id": "1244683901",
+          "title": "Message",
+          "type": "header",
+          "sequence": 13,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:50Z"
+        },
+        {
+          "id": "1244683919",
+          "title": "Sermon",
+          "type": "item",
+          "sequence": 14,
+          "lengthSec": 1680,
+          "startsAt": "2026-11-29T13:44:19.000Z",
+          "description": "Mark",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-10-07T19:28:45Z"
+        },
+        {
+          "id": "1244683943",
+          "title": "Commitment Song ",
+          "type": "header",
+          "sequence": 15,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:54Z"
+        },
+        {
+          "id": "1244683953",
+          "title": "I Surrender All",
+          "type": "song",
+          "sequence": 16,
+          "lengthSec": 0,
+          "startsAt": "2026-11-29T14:12:19.000Z",
+          "description": "Chase lead\n*Paige on piano*",
+          "keyName": "C",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "RF1\nNord"
+            },
+            {
+              "category": "Vocals",
+              "content": "Jeff Leading\nNord"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-11-09T20:38:42Z"
+        },
+        {
+          "id": "1244683965",
+          "title": "Presentation of Decisions",
+          "type": "header",
+          "sequence": 17,
+          "lengthSec": 0,
+          "startsAt": null,
+          "description": "",
+          "keyName": "",
+          "notes": [],
+          "serviceTimeIds": [],
+          "updatedAt": "2026-10-07T19:27:57Z"
+        },
+        {
+          "id": "1244683972",
+          "title": "John Waters",
+          "type": "item",
+          "sequence": 18,
+          "lengthSec": 0,
+          "startsAt": "2026-11-29T14:12:19.000Z",
+          "description": "",
+          "keyName": "",
+          "notes": [
+            {
+              "category": "FOH Cue",
+              "content": "MC1"
+            },
+            {
+              "category": "Lights",
+              "content": "Cuelist: 4"
+            }
+          ],
+          "serviceTimeIds": [
+            "229290723",
+            "229290724",
+            "229290725"
+          ],
+          "updatedAt": "2026-10-07T19:27:58Z"
+        }
+      ],
+      "totalLengthSec": 3439,
+      "exists": true
+    }
+  ],
+  "specials": [
+    {
+      "id": 415926,
+      "label": "Choir Rehearsal",
+      "date": "11/18",
+      "items": [
+        {
+          "title": "CHOIR",
+          "type": "header"
+        },
+        {
+          "title": "Born a King",
+          "type": "song"
+        },
+        {
+          "title": "Emmanuel",
+          "type": "song"
+        },
+        {
+          "title": "Noel (He Is Born)",
+          "type": "song"
+        },
+        {
+          "title": "My Life Is In Your Hands",
+          "type": "song"
+        },
+        {
+          "title": "Still I Will Praise",
+          "type": "song"
+        },
+        {
+          "title": "Messiah Medley",
+          "type": "song"
+        },
+        {
+          "title": "Sing We Now of Christmas Medley",
+          "type": "song"
+        },
+        {
+          "title": "Go Tell It (This Is Amazing Grace)",
+          "type": "song"
+        },
+        {
+          "title": "Christmas",
+          "type": "header"
+        },
+        {
+          "title": "Come, Adore with O Come All Ye Faithful",
+          "type": "song"
+        },
+        {
+          "title": "Christmas Angels Medley",
+          "type": "song"
+        },
+        {
+          "title": "Born a King",
+          "type": "song"
+        },
+        {
+          "title": "King of Glory, King of Love",
+          "type": "song"
+        },
+        {
+          "title": "Sing We Now of Christmas Medley",
+          "type": "song"
+        },
+        {
+          "title": "Emmanuel",
+          "type": "song"
+        },
+        {
+          "title": "Noel (He Is Born)",
+          "type": "song"
+        },
+        {
+          "title": "Holy Forever",
+          "type": "song"
+        },
+        {
+          "title": "Who Else",
+          "type": "song"
+        },
+        {
+          "title": "Go Tell It (This Is Amazing Grace)",
+          "type": "song"
+        },
+        {
+          "title": "Messiah Medley",
+          "type": "song"
+        },
+        {
+          "title": "Future Weeks",
+          "type": "header"
+        },
+        {
+          "title": "I'm So Blessed",
+          "type": "song"
+        },
+        {
+          "title": "Still I Will Praise",
+          "type": "song"
+        },
+        {
+          "title": "Amen",
+          "type": "song"
+        },
+        {
+          "title": "For Consideration",
+          "type": "header"
+        },
+        {
+          "title": "I Believe",
+          "type": "song"
+        },
+        {
+          "title": "I Believe",
+          "type": "song"
+        },
+        {
+          "title": "Because of Jesus",
+          "type": "song"
+        },
+        {
+          "title": "Defender (Call Upon The Name)",
+          "type": "song"
+        },
+        {
+          "title": "This Is Jesus",
+          "type": "item"
+        },
+        {
+          "title": "It Was Finished On the Cross",
+          "type": "song"
+        },
+        {
+          "title": "The Majesty and Glory of Your Name",
+          "type": "song"
+        }
+      ],
+      "exists": true
+    },
+    {
+      "id": 1464487,
+      "label": "Student Choir",
+      "exists": false,
+      "date": "NO PLAN",
+      "items": []
+    },
+    {
+      "id": 1278826,
+      "label": "Kids Praise",
+      "date": "11/18",
+      "items": [
+        {
+          "title": "CHOIR",
+          "type": "header"
+        },
+        {
+          "title": "It's Not Christmas Without Jesus",
+          "type": "song"
+        },
+        {
+          "title": "Christmas Angels Medley",
+          "type": "song"
+        },
+        {
+          "title": "Born a King",
+          "type": "song"
+        }
+      ],
+      "exists": true
+    },
+    {
+      "id": 1400166,
+      "label": "Boro Community Choir",
+      "date": "11/17",
+      "items": [
+        {
+          "title": "All Creatures Of Our God And King",
+          "type": "song"
+        },
+        {
+          "title": "For the Beauty of the Earth",
+          "type": "song"
+        },
+        {
+          "title": "Great Is Thy Faithfulness",
+          "type": "song"
+        },
+        {
+          "title": "Let Freedom Ring",
+          "type": "song"
+        },
+        {
+          "title": "Armed Forces Medley",
+          "type": "song"
+        },
+        {
+          "title": "If Time Allows",
+          "type": "header"
+        },
+        {
+          "title": "One Day (When We All Get To Heaven)",
+          "type": "song"
+        }
+      ],
+      "exists": true
+    }
+  ],
+  "fetchedAt": "2026-11-17T21:35:20.791Z"
+}

@@ -1,20 +1,22 @@
 {
-  "planId": "88347591",
-  "planTitle": "Judgment vs. Judgmentalism - Dr. John",
-  "planDate": "2026-05-31T08:15:00Z",
-  "lastSynced": "2026-05-31T12:42:18.441Z",
+  "planId": "92561279",
+  "planTitle": "Untitled",
+  "planDate": "2026-12-06T08:15:00Z",
+  "lastSynced": "2026-12-02T15:21:28.854Z",
   "vocalists": [
     {
-      "id": "1293809416",
+      "id": "1373806667",
+      "personId": "108703629",
       "name": "Jeff Brazell",
       "nickname": "JEFF",
       "team": "Vocalists",
       "position": "RF1 - FRONTLINE",
       "micAssignment": "RF1",
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1313332609",
+      "id": "1396124195",
+      "personId": "132776568",
       "name": "Mariah Voiselle",
       "team": "Vocalists",
       "position": "RF10 - 8:15 BGV - ALTO",
@@ -22,68 +24,76 @@
       "status": "C"
     },
     {
-      "id": "1313332920",
-      "name": "Bo Fennell",
-      "nickname": "BO",
+      "id": "1396124846",
+      "personId": "5863877",
+      "name": "Allen Hackle",
+      "nickname": "ALLEN",
       "team": "Vocalists",
       "position": "RF11 - 8:15 BGV - TENOR/BASS",
       "micAssignment": "RF11",
       "status": "C"
     },
     {
-      "id": "1307030954",
-      "name": "Hannah Bowers",
+      "id": "1396117425",
+      "personId": "167313223",
+      "name": "Colin Steward",
+      "nickname": "COLIN S",
       "team": "Vocalists",
       "position": "RF2 - FRONTLINE",
       "micAssignment": "RF2",
       "status": "C"
     },
     {
-      "id": "1307031070",
-      "name": "Harley McCumber",
+      "id": "1396117804",
+      "personId": "57296643",
+      "name": "Hannah Hancock",
       "team": "Vocalists",
       "position": "RF3 - FRONTLINE",
       "micAssignment": "RF3",
       "status": "C"
     },
     {
-      "id": "1307031249",
-      "name": "Jordan Mathis",
-      "nickname": "JORDAN",
+      "id": "1396118275",
+      "personId": "6468882",
+      "name": "Olivia Riner",
+      "nickname": "OLIVIA R",
       "team": "Vocalists",
       "position": "RF4 - FRONTLINE",
       "micAssignment": "RF4",
       "status": "C"
     },
     {
-      "id": "1313893781",
-      "name": "Mandy Fortune",
-      "nickname": "MANDY",
+      "id": "1396213278",
+      "personId": "120856798",
+      "name": "Laura Collins",
+      "nickname": "LAURA C",
       "team": "Vocalists",
       "position": "RF5 - BGV - SOPRANO",
       "micAssignment": "RF5",
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1313329222",
-      "name": "Christy Earl",
-      "nickname": "CHRISTY",
+      "id": "1396120670",
+      "personId": "104867537",
+      "name": "Jeanie Jewell",
+      "nickname": "JEANIE",
       "team": "Vocalists",
       "position": "RF6 - BGV - ALTO",
       "micAssignment": "RF6",
       "status": "C"
     },
     {
-      "id": "1313329551",
-      "name": "Alan Reaves",
-      "nickname": "ALAN R",
+      "id": "1396121716",
+      "personId": "163183804",
+      "name": "Sean Bear",
       "team": "Vocalists",
       "position": "RF7 - BGV - TENOR",
       "micAssignment": "RF7",
       "status": "C"
     },
     {
-      "id": "1313330389",
+      "id": "1396122563",
+      "personId": "120079551",
       "name": "Bill Crawford",
       "nickname": "BILL C",
       "team": "Vocalists",
@@ -92,9 +102,10 @@
       "status": "C"
     },
     {
-      "id": "1313332132",
-      "name": "Wendy Hitchcock",
-      "nickname": "WENDY",
+      "id": "1396123415",
+      "personId": "5863917",
+      "name": "Marlene McAlhany",
+      "nickname": "MARLENE",
       "team": "Vocalists",
       "position": "RF9 - 8:15 BGV - SOPRANO",
       "micAssignment": "RF9",
@@ -103,95 +114,130 @@
   ],
   "band": [
     {
-      "id": "1307031628",
-      "name": "Harley McCumber",
+      "id": "1396128443",
+      "personId": "167313223",
+      "name": "Colin Steward",
+      "nickname": "COLIN S",
       "team": "Band",
       "position": "Acoustic",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1304721370",
+      "id": "1396126760",
+      "personId": "4579704",
       "name": "Paul Reaves",
       "team": "Band",
       "position": "Bass Guitar",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1295067457",
-      "name": "Aaron Newton",
+      "id": "1396419625",
+      "personId": "139289689",
+      "name": "Josh Berry",
       "team": "Band",
       "position": "Drums",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1307031922",
-      "name": "Frank Fortune",
+      "id": "1396127584",
+      "personId": "199306078",
+      "name": "Wes Keene",
       "team": "Band",
       "position": "EG1",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1304721429",
+      "id": "1396127810",
+      "personId": "143773834",
       "name": "Riley Loyd",
+      "nickname": "RILEY L",
       "team": "Band",
       "position": "EG2",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1304721511",
+      "id": "1396128090",
+      "personId": "120445706",
       "name": "Reese Hancock",
       "team": "Band",
       "position": "Keys",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     },
     {
-      "id": "1304721244",
-      "name": "Karla Rocker",
+      "id": "1396128210",
+      "personId": "8230386",
+      "name": "Paige Sutcliff",
       "team": "Band",
       "position": "Piano",
       "micAssignment": null,
-      "status": "C"
+      "status": "U"
     }
   ],
-  "songAssignments": [
-    {
-      "song": "Tabernacle",
-      "leader": "Hannah",
-      "role": "Lead"
-    },
-    {
-      "song": "Bless God",
-      "leader": "Jeff",
-      "role": "Lead"
-    },
-    {
-      "song": "What A Beautiful Name",
-      "leader": "Jordan",
-      "role": "Lead"
-    },
-    {
-      "song": "Is He Worthy",
-      "leader": "Harley",
-      "role": "Lead"
-    },
-    {
-      "song": "Grace Greater Than Our Sin",
-      "leader": "Jeff",
-      "role": "Lead"
-    }
-  ],
-  "warnings": [
-    {
-      "receiverIp": "192.168.7.13",
-      "channel": 2,
-      "level": 0,
-      "timestamp": "2026-05-31T13:26:40.893Z"
-    }
-  ]
+  "additionalSeating": [],
+  "college": {
+    "planId": "92342139",
+    "planTitle": "Week 10 - College Worship",
+    "planDate": "2026-11-19T19:00:00Z",
+    "lastSynced": "2026-11-20T04:47:38.595Z",
+    "members": [
+      {
+        "personId": "167313223",
+        "name": "Colin Steward",
+        "nickname": "COLIN S",
+        "position": "AG",
+        "status": "U"
+      },
+      {
+        "personId": "168075295",
+        "name": "Kallie Fulcher",
+        "position": "Bass",
+        "status": "U"
+      },
+      {
+        "personId": "143773834",
+        "name": "Riley Loyd",
+        "nickname": "RILEY L",
+        "position": "EG1",
+        "status": "U"
+      },
+      {
+        "personId": "159449936",
+        "name": "Makensie Carpenter",
+        "position": "Keys",
+        "status": "U"
+      },
+      {
+        "personId": "166942042",
+        "name": "Kayla Petrey",
+        "position": "Vox",
+        "status": "U"
+      },
+      {
+        "personId": "166942132",
+        "name": "Tyler Thigpen",
+        "position": "Vox",
+        "status": "U"
+      },
+      {
+        "personId": "167313223",
+        "name": "Colin Steward",
+        "nickname": "COLIN S",
+        "position": "Worship Leader",
+        "status": "U"
+      },
+      {
+        "personId": "79555430",
+        "name": "Derrick Mathis",
+        "position": "Drums",
+        "status": "U"
+      }
+    ]
+  },
+  "songAssignments": []
 }

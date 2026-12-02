@@ -13,6 +13,7 @@ const AFFECTED_PATHS = [
   '/stage-plot',
   '/stage-plot-front',
   '/stage-plot-back',
+  '/production-meeting',
   '/config',
 ];
 

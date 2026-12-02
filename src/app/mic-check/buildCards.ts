@@ -1,8 +1,10 @@
 import { readFile } from 'fs/promises';
 import path from 'path';
 import type { DataPool } from '@/lib/pco';
-import { readSettings, buildChannelMap } from '@/lib/settings';
+import { readSettings, buildChannelMap, buildFrequencyMap } from '@/lib/settings';
 import type { CardState } from '@/app/micboard/MicboardClient';
+import { findAcousticVocalistRf, resolveAcousticRf } from './acousticSwap';
+import { applySheetRoster } from '@/lib/sheetRoster';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 
@@ -24,9 +26,15 @@ export const CANONICAL_RF_KEYS = [
 export async function buildMicCheckData(): Promise<{
   cards: CardState[];
   ipChannelToRf: Record<string, string>;
+  nameByRf: Record<string, string>;
+  /** RF key of the vocalist who is also on acoustic, or null. */
+  acousticRf: string | null;
 }> {
   const settings = await readSettings();
   const ipChannelToRf = buildChannelMap(settings, process.env.RECEIVER_IPS);
+  // Configured frequencies seed the pills before any receiver reports in; a live
+  // /rx{ch}/frequency reading overrides them over the socket.
+  const freqMap       = buildFrequencyMap(settings, process.env.RECEIVER_IPS);
 
   type PoolShape = Partial<DataPool> & { hardwareNames?: Record<string, string> };
   let pool: PoolShape = {};
@@ -34,11 +42,25 @@ export async function buildMicCheckData(): Promise<{
     pool = JSON.parse(await readFile(DATA_POOL_PATH, 'utf-8')) as PoolShape;
   } catch { /* missing or malformed pool */ }
 
-  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string }>();
+  const rfAssignments = new Map<string, { name: string; position: string; nickname?: string; status?: string }>();
   for (const m of [...(pool.vocalists ?? []), ...(pool.band ?? [])]) {
-    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname });
+    if (m.micAssignment) rfAssignments.set(m.micAssignment, { name: m.name, position: m.position, nickname: m.nickname, status: m.status });
   }
+  // RF_IEM sheet overrides PCO: "NA" vacates a mic, sheet names fill empty ones.
+  const vacant  = await applySheetRoster(rfAssignments);
   const hwNames = pool.hardwareNames ?? {};
+
+  // rfKey → full name + the acoustic pairing, so the board's first paint already
+  // has the acoustic-adjacency layout (the client then refreshes both every 30s).
+  const nameByRf: Record<string, string> = {};
+  for (const [rfKey, a] of rfAssignments) nameByRf[rfKey] = a.name;
+  const acousticPco = findAcousticVocalistRf([...(pool.vocalists ?? []), ...(pool.band ?? [])]);
+  // Pair only when the SAME person is on the vocal mic and acoustic, judged on
+  // the effective names (PCO + RF_IEM sheet), so a sheet swap can't mis-pair.
+  const acousticRf  = resolveAcousticRf(
+    acousticPco,
+    Object.fromEntries([...rfAssignments].map(([k, a]) => [k, a.name])),
+  );
 
   const rfToIpCh: Record<string, { ip: string; ch: 1 | 2 }> = {};
   for (const [key, rfKey] of Object.entries(ipChannelToRf)) {
@@ -59,17 +81,19 @@ export async function buildMicCheckData(): Promise<{
       name:          assignment?.name     ?? '',
       nickname:      assignment?.nickname,
       position:      assignment?.position ?? '',
-      hardwareName:  hwNames[rfKey]       ?? '',
+      hardwareName:  vacant.has(rfKey) ? '' : (hwNames[rfKey] ?? ''),
+      vacant:        vacant.has(rfKey),
       battery:       null,
       mute:          null,
       signal:        null,
       txConnected:   true,
       activeAntenna: null,
-      frequency:     null,
+      frequency:     freqMap[rfKey]       ?? null,
       receiverIp:    ipCh?.ip ?? null,
       receiverCh:    ipCh?.ch ?? null,
+      status:        assignment?.status,
     };
   });
 
-  return { cards, ipChannelToRf };
+  return { cards, ipChannelToRf, nameByRf, acousticRf };
 }

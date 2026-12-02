@@ -1,0 +1,58 @@
+{
+  "monitor1": {
+    "cardWidthPx": 187,
+    "bgScale": 1,
+    "bgOffsetXPct": 0,
+    "bgOffsetYPct": 0
+  },
+  "monitor2": {
+    "cardWidthPx": 187,
+    "bgScale": 1,
+    "bgOffsetXPct": 0,
+    "bgOffsetYPct": 0
+  },
+  "stage": {
+    "cardScale": 1,
+    "bgScale": 1,
+    "cardOverrides": {}
+  },
+  "people": {
+    "photoScale": 1
+  },
+  "liveShow": {
+    "countdownScale": 0.95,
+    "currentScale": 0.8,
+    "upcomingScale": 0.95,
+    "gapScale": 0.25,
+    "contentWidthPct": 94
+  },
+  "productionMeeting": {
+    "textScale": 0.85,
+    "expandedScale": 1.35,
+    "titlePx": 21,
+    "descPx": 16,
+    "sectionPx": 20,
+    "timeColPx": 58,
+    "minShrink": 0.35,
+    "density": 0.4,
+    "showKey": true,
+    "showLength": true,
+    "showDescriptions": true,
+    "showSpecials": true,
+    "specialsWidth": 0.3,
+    "visibleWeeks": "thisAndNext",
+    "showNotes": false,
+    "showDigest": true,
+    "showChecks": true,
+    "showChanges": true,
+    "showActuals": true,
+    "showLastPlayed": true,
+    "showTeams": true,
+    "teamsWidthPct": 36,
+    "hiddenTeams": [
+      "orchestra",
+      "safety"
+    ],
+    "teamTextPx": 14
+  }
+}

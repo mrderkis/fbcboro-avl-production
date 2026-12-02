@@ -20,7 +20,14 @@
  *    the 8:15 / 9:30 / 11:00 services.
  */
 
-import { pcoFetch } from '@/lib/pco';
+import {
+  pcoFetch,
+  parseAdditionalSeatingTag,
+  readPoolSongAssignments,
+  songKey,
+} from '@/lib/pco';
+import { parseSongLeaderTags, stripSongLeaderTags } from '@/lib/songLeaders';
+import * as pcoSync from '@/lib/pcoSyncService';
 import { runManualPco } from '@/lib/pcoBlackout';
 
 // ─── Public shapes ──────────────────────────────────────────────────────────────
@@ -32,8 +39,14 @@ export interface PcoLiveItem {
   itemType: 'song' | 'header' | 'item' | 'media';
   /** Section header this item falls under (nearest preceding header), or null. */
   header: string | null;
-  /** Song leader / responsible person parsed from the description, or null. */
+  /**
+   * Who leads this item in the main room — PCO's official item assignment when
+   * there is one, otherwise the `<Name - Role>` tag in the description. Null
+   * when neither names anyone.
+   */
   leader: string | null;
+  /** Who leads the same item in the Additional Seating room, or null. */
+  additionalSeatingLeader: string | null;
   /** Item notes (PCO description, with any `<leader>` tag stripped), or null. */
   notes: string | null;
   /** PCO item length in seconds (0 when unset, e.g. most headers). */
@@ -76,7 +89,14 @@ interface RawItem {
   };
   relationships?: {
     item_times?: RawToMany;
+    item_assignments?: RawToMany;
   };
+}
+
+interface RawItemAssignment {
+  id: string;
+  type: 'ItemAssignment';
+  relationships?: { assignable?: RawToOne };
 }
 
 interface RawItemTime {
@@ -120,36 +140,50 @@ function mapItemType(raw: string | null): PcoLiveItem['itemType'] {
 }
 
 /**
- * Parse a PCO item description into { leader, notes }. The app's convention
- * (same as data-pool song assignments) tags the responsible person in angle
- * brackets, e.g. "<Jeff Brazell - Lead>". The leader is the name before " - ";
- * notes are whatever remains once the tag is removed.
+ * Parse a PCO item description into { leader, notes }, using the app's shared
+ * leader convention (src/lib/songLeaders.ts): "<Jeff Brazell - Lead>", or a
+ * "Jeff: Duet" line per person. The leader here is the first one named — /live
+ * shows a single name — and notes are whatever the description says once every
+ * leader tag/line is removed.
  */
 function parseLeaderAndNotes(description: string | null): { leader: string | null; notes: string | null } {
   const raw = (description ?? '').trim();
   if (!raw) return { leader: null, notes: null };
-  const tag = /<([^>]+)>/.exec(raw);
-  let leader: string | null = null;
-  if (tag?.[1]) {
-    const inner = tag[1].trim();
-    leader = (inner.split(/\s+-\s+/)[0] ?? inner).trim() || null;
-  }
-  const notes = raw.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() || null;
+  const leader = parseSongLeaderTags(raw)[0]?.name ?? null;
+  const notes = stripSongLeaderTags(raw).replace(/\s+/g, ' ').trim() || null;
   return { leader, notes };
 }
 
 async function fetchItems(planId: string): Promise<PcoLiveItem[]> {
   const items: PcoLiveItem[] = [];
   let lastHeader: string | null = null;
+
+  // Leaders the booth already agreed on for this plan, keyed by song title.
+  // Reading them here (rather than re-deriving) is what keeps /live naming the
+  // same people as the micboard, and it is how /live learns which of an item's
+  // assignments belongs to the Additional Seating room — that classification
+  // needs the plan's team roster, which /live deliberately never fetches.
+  const pool = await readPoolSongAssignments();
+  const poolBySong = new Map(
+    pool?.planId === planId
+      ? pool.songAssignments.map((sa) => [songKey(sa.song), sa] as const)
+      : [],
+  );
+
   let endpoint: string | null =
-    `/plans/${planId}/items?order=sequence&per_page=100&include=item_times`;
+    `/plans/${planId}/items?order=sequence&per_page=100&include=item_times,item_assignments`;
 
   while (endpoint) {
     const resp: RawItemsResponse = await pcoFetch<RawItemsResponse>(endpoint);
 
     // Index the included ItemTime objects: itemTimeId → { planTimeId, exclude }.
     const itemTimeById = new Map<string, { planTimeId: string | null; exclude: boolean }>();
+    const assignmentById = new Map<string, RawItemAssignment>();
     for (const inc of resp.included ?? []) {
+      if (inc.type === 'ItemAssignment') {
+        assignmentById.set(inc.id, inc as RawItemAssignment);
+        continue;
+      }
       if (inc.type !== 'ItemTime') continue;
       const it = inc as RawItemTime;
       itemTimeById.set(it.id, {
@@ -176,7 +210,33 @@ async function fetchItems(planId: string): Promise<PcoLiveItem[]> {
         appearsAt = ids.length > 0 || itemTimeById.size > 0 ? ids : null;
       }
 
-      const { leader, notes } = parseLeaderAndNotes(raw.attributes.description);
+      const { leader: taggedLeader, notes } = parseLeaderAndNotes(raw.attributes.description);
+      const pooled = poolBySong.get(songKey(raw.attributes.title ?? ''));
+
+      // PCO's official assignment outranks the tag. When the pool covers this
+      // plan it has already sorted main-room from Additional Seating, so trust
+      // it; otherwise take the first assignee we can name and treat any
+      // Additional Seating leader as whatever the description says.
+      let officialLeader: string | null = null;
+      for (const ref of raw.relationships?.item_assignments?.data ?? []) {
+        const assignable = assignmentById.get(ref.id)?.relationships?.assignable?.data;
+        if (assignable?.type !== 'Person') continue;
+        const name = pcoSync.getPersonById(assignable.id)?.name;
+        if (name) { officialLeader = name; break; }
+      }
+
+      const additionalSeatingLeader =
+        pooled?.additionalSeating?.leader ??
+        parseAdditionalSeatingTag(raw.attributes.description)?.leader ??
+        null;
+
+      // An assignment pointing at the Additional Seating leader is that room's,
+      // not the main room's — don't promote it out of the pool's classification.
+      const leader =
+        pooled?.leader ??
+        (officialLeader && officialLeader !== additionalSeatingLeader ? officialLeader : null) ??
+        taggedLeader;
+
       items.push({
         id: raw.id,
         title: raw.attributes.title ?? '',
@@ -184,6 +244,7 @@ async function fetchItems(planId: string): Promise<PcoLiveItem[]> {
         itemType,
         header: itemType === 'header' ? null : lastHeader,
         leader,
+        additionalSeatingLeader,
         notes,
         lengthSeconds: typeof raw.attributes.length === 'number' ? raw.attributes.length : 0,
         appearsAtPlanTimeIds: appearsAt,

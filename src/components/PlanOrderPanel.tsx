@@ -5,17 +5,20 @@
  * a condensed view of the current PCO plan).
  *
  *   - Lists every plan item in order, grouped by header
- *   - Songs render in white with the assigned leader called out underneath
+ *   - Songs render in white with the assigned leader(s) called out underneath —
+ *     a duet lists both people, each with their own role
  *   - Non-song items render dim/secondary
- *   - Song assignments refresh live via the `pco:sync` socket event, so the
- *     panel stays current without a page reload when PCO sync pushes changes
+ *   - Both the plan order and the song assignments refresh live via the
+ *     `pco:sync` socket event, so a reordered/retitled plan reaches the screen
+ *     on the next sync without anyone touching the browser
  *
- * Plan items themselves are passed in once from the server render; PCO plan
- * structure rarely changes during a service. A page refresh picks up edits.
+ * The server render seeds the first paint; every update after that arrives over
+ * the socket.
  */
 
 import { useEffect, useState } from 'react';
 import type { PcoPlanItem, SongAssignment } from '@/lib/pco';
+import { songLeadersOf } from '@/lib/songLeaders';
 
 interface Props {
   initialPlanItems:       PcoPlanItem[];
@@ -25,24 +28,34 @@ interface Props {
 function leaderForSong(
   title: string,
   assignments: SongAssignment[],
-): string | null {
+): SongAssignment | null {
   const norm = title.trim().toLowerCase();
   for (const sa of assignments) {
-    if (sa.song.trim().toLowerCase() === norm) return sa.leader;
+    if (sa.song.trim().toLowerCase() === norm) return sa;
   }
   return null;
 }
 
 export function PlanOrderPanel({ initialPlanItems, initialSongAssignments }: Props) {
   const [songs, setSongs] = useState<SongAssignment[]>(initialSongAssignments);
+  const [planItems, setPlanItems] = useState<PcoPlanItem[]>(initialPlanItems);
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
-      socket.on('pco:sync', (payload: { songAssignments?: SongAssignment[] }) => {
+      socket.on('pco:sync', (payload: {
+        songAssignments?: SongAssignment[];
+        planItems?: PcoPlanItem[];
+      }) => {
         if (Array.isArray(payload?.songAssignments)) setSongs(payload.songAssignments);
+        // An empty array is a legitimate "no plan loaded", but it is also what a
+        // failed fetch yields — keep the current order rather than blanking the
+        // panel mid-service over a transient PCO error.
+        if (Array.isArray(payload?.planItems) && payload.planItems.length > 0) {
+          setPlanItems(payload.planItems);
+        }
       });
       cleanup = () => socket.disconnect();
     })();
@@ -89,13 +102,13 @@ export function PlanOrderPanel({ initialPlanItems, initialSongAssignments }: Pro
         gap:            10,
         paddingRight:   4,
       }}>
-        {initialPlanItems.length === 0 && (
+        {planItems.length === 0 && (
           <div style={{ fontSize: 16, color: 'rgba(255,255,255,0.35)', fontStyle: 'italic' }}>
             No plan loaded
           </div>
         )}
 
-        {initialPlanItems.map(item => {
+        {planItems.map(item => {
           if (item.itemType === 'header') {
             return (
               <div
@@ -132,18 +145,42 @@ export function PlanOrderPanel({ initialPlanItems, initialSongAssignments }: Pro
               }}>
                 {item.title || '(untitled)'}
               </div>
-              {leader && (
+              {leader && songLeadersOf(leader).map((l, i) => (
+                <div
+                  key={`${l.name}-${i}`}
+                  style={{
+                    fontSize:     15,
+                    color:        'rgba(0,212,255,0.85)',
+                    fontFamily:  'ui-monospace, monospace',
+                    marginTop:    i === 0 ? 3 : 1,
+                    whiteSpace:  'nowrap',
+                    overflow:    'hidden',
+                    textOverflow:'ellipsis',
+                    fontWeight:   600,
+                  }}
+                >
+                  → {l.name}
+                  {l.role && (
+                    <span style={{ color: 'rgba(255,255,255,0.40)', marginLeft: 6 }}>
+                      · {l.role}
+                    </span>
+                  )}
+                </div>
+              ))}
+              {/* Additional Seating runs the same song with its own leader. */}
+              {leader?.additionalSeating && (
                 <div style={{
-                  fontSize:     15,
-                  color:        'rgba(0,212,255,0.85)',
+                  fontSize:     13,
+                  color:        'rgba(251,191,36,0.75)',
                   fontFamily:  'ui-monospace, monospace',
-                  marginTop:    3,
+                  marginTop:    1,
                   whiteSpace:  'nowrap',
                   overflow:    'hidden',
                   textOverflow:'ellipsis',
                   fontWeight:   600,
+                  paddingLeft:  14,
                 }}>
-                  → {leader}
+                  AS · {leader.additionalSeating.leader}
                 </div>
               )}
             </div>

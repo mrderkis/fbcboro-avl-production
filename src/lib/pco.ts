@@ -1,9 +1,15 @@
-import { writeFile } from 'fs/promises';
+import { readFile, writeFile } from 'fs/promises';
 import path from 'path';
 import * as pcoSync from './pcoSyncService';
+import { retainDataPool } from './dataPoolRetention';
+import { DATA_POOL_PATH, withDataPoolLock, writeDataPoolFile } from './dataPoolFile';
 import * as pcoLogger from './pcoApiLogger';
 import { withPcoSlot } from './pcoConcurrency';
 import { assertPcoAllowed, shouldSuppressPco } from './pcoBlackout';
+import { parseSongLeaderTags, mergeSongLeaders, type SongLeader } from './songLeaders';
+
+export type { SongLeader } from './songLeaders';
+export { parseSongLeaderTags, songLeadersOf } from './songLeaders';
 
 // ─── PCO API Response Types ───────────────────────────────────────────────────
 
@@ -70,7 +76,14 @@ interface PcoPlansResponse {
 // ─── Data Pool Types ──────────────────────────────────────────────────────────
 
 export interface DataPoolMember {
+  /** PCO TeamMember id — the scheduling row, NOT the person. */
   id: string;
+  /**
+   * PCO Person id. Different from `id` above, and the only key that works
+   * against the people cache — looking a person up by their team-member id
+   * silently misses every time.
+   */
+  personId?: string;
   name: string;
   nickname?: string;
   team: 'Vocalists' | 'Band';
@@ -81,8 +94,56 @@ export interface DataPoolMember {
 
 export interface SongAssignment {
   song: string;
+  /**
+   * Who leads the song in the main room. The official PCO ItemAssignment when
+   * one exists (a full name, "Jeff Brazell"), otherwise the name written in the
+   * description ("Jeff"). Consumers match this against mic cards with
+   * leaderMatchesCard, which handles both forms.
+   *
+   * A song can name more than one person (a duet); this is the FIRST of them,
+   * kept so every consumer written before multi-leader support still works.
+   * Read `leaders` — or songLeadersOf(sa), which falls back to this pair — when
+   * everyone matters.
+   */
   leader: string;
+  /** Role of `leader` ("Lead", "Solo", "Duet"). Empty when untagged. */
   role: string;
+  /**
+   * Everyone leading this song in the main room, in the order the description
+   * names them. Always contains `leader` first. Absent on pools written before
+   * multi-leader support — use songLeadersOf() rather than reading it raw.
+   */
+  leaders?: SongLeader[];
+  /** The Additional Seating room's leader for this song, when one is named. */
+  additionalSeating?: AdditionalSeatingLead;
+}
+
+export interface AdditionalSeatingLead {
+  leader: string;
+  /** Anything written after the name, e.g. "Read Scripture during Intro". */
+  note?: string;
+}
+
+/**
+ * Someone scheduled outside the main room's Vocalists/Band — the Additional
+ * Seating team, or the College plan. Only what the Google Sheet sync needs.
+ */
+export interface RosterMember {
+  personId?: string;
+  name: string;
+  nickname?: string;
+  position: string;
+  status: string;
+}
+
+/** The next upcoming College Worship plan's roster. */
+export interface CollegePool {
+  planId: string;
+  planTitle: string;
+  planDate: string;
+  /** When this roster was actually fetched from PCO. */
+  lastSynced: string;
+  members: RosterMember[];
 }
 
 export interface DataPool {
@@ -92,8 +153,31 @@ export interface DataPool {
   lastSynced: string;
   vocalists: DataPoolMember[];
   band: DataPoolMember[];
+  /**
+   * The Additional Seating team on this same plan. Rides along on the roster
+   * request already made for vocalists/band — no extra call. Absent on pools
+   * written before it was collected.
+   */
+  additionalSeating?: RosterMember[];
+  /** College Worship roster; absent until its first successful fetch. */
+  college?: CollegePool;
   songAssignments: SongAssignment[];
+  /**
+   * Set by the builder when the plan-items request failed, so an empty
+   * songAssignments can be told apart from a plan that genuinely has no song
+   * leaders assigned yet. Never persisted — retainDataPool consumes it.
+   */
+  songAssignmentsFailed?: boolean;
+  /**
+   * Sections served from the previous sync because this one came back empty,
+   * mapped to when that data was last actually fetched from PCO. Absent when
+   * everything on this record is fresh.
+   */
+  retained?: Partial<Record<RetainableKey, string>>;
 }
+
+/** The sections retainDataPool will carry forward. */
+export type RetainableKey = 'vocalists' | 'band' | 'songAssignments';
 
 // ─── Global In-Memory Cache ───────────────────────────────────────────────────
 
@@ -121,15 +205,116 @@ const PCO_BASE = 'https://api.planningcenteronline.com/services/v2';
 const SERVICE_TYPE_ID = '22562';
 const VOCALIST_TEAM_ID = '6390329';
 const BAND_TEAM_ID = '2464005';
+/**
+ * "Additional Seating Worship" — the overflow room's own worship team. Its
+ * members never appear on a booth mic, so an item assignment pointing at one of
+ * them names that room's leader rather than the main room's. Exported so the
+ * Matrix classifies assignments the same way.
+ */
+export const ADDITIONAL_SEATING_TEAM_ID = '7184559';
+/** "College Worship" — a second service type, with its own plans and team. */
+const COLLEGE_SERVICE_TYPE_ID = '840662';
+const COLLEGE_TEAM_ID = '3183461';
+/**
+ * The College roster only feeds the hourly Google Sheet sync, so it is
+ * refetched at most this often rather than on every 5-minute sync — two PCO
+ * requests per half hour instead of two per sync.
+ */
+const COLLEGE_REFRESH_MS = 30 * 60 * 1000;
 const CACHE_TTL_MS = 60_000;
 const MAX_RETRIES = 6;
-const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
+/** The pool as it stood for the previous plan, kept across a plan rollover. */
+const DATA_POOL_PREV_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.prev.json');
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+/**
+ * The FIRST leader named in a PCO item description — `<Name - Role>` or the
+ * `Name: Role` line form (see src/lib/songLeaders.ts, the single parser for
+ * both). Kept for the callers that can only show one person; use
+ * parseSongLeaderTags for all of them.
+ *
+ * Returns null when the description names nobody.
+ */
+export function parseSongLeaderTag(
+  description: string | null | undefined,
+): { leader: string; role: string } | null {
+  const first = parseSongLeaderTags(description)[0];
+  return first ? { leader: first.name, role: first.role } : null;
+}
+
+/**
+ * The Additional Seating room runs its own worship leader, written into the
+ * item description under an "Additional Seating:" heading:
+ *
+ *     <Jeff - Lead>
+ *     Scripture: Psalm 100 during Intro
+ *
+ *     Additional Seating:
+ *     Harley lead / Read Scripture during Intro
+ *
+ * The preferred source is an official ItemAssignment whose assignee is rostered
+ * on the Additional Seating team; this parser is the fallback for the plans
+ * where that room's leader only exists as a note. Everything after the name is
+ * kept verbatim as the note.
+ *
+ * Returns null when the description names no Additional Seating leader.
+ */
+export function parseAdditionalSeatingTag(
+  description: string | null | undefined,
+): AdditionalSeatingLead | null {
+  const match = /Additional\s+Seating\s*:\s*([\s\S]*)/i.exec(description ?? '');
+  if (!match) return null;
+
+  // The name may sit on the heading line or the line below it — take whichever
+  // is the first non-empty line of the remainder.
+  const line = match[1].split('\n').map((l) => l.trim()).find(Boolean);
+  if (!line) return null;
+
+  const slash    = line.indexOf('/');
+  const namePart = (slash === -1 ? line : line.slice(0, slash)).trim();
+  const rest     = slash === -1 ? '' : line.slice(slash + 1).trim();
+
+  // "Harley lead" → leader "Harley"; the verb belongs to the note, not the name.
+  const verb   = /\s+(lead(s|ing)?|solo|sing(s|ing)?)\b\s*(.*)$/i.exec(namePart);
+  const leader = (verb ? namePart.slice(0, verb.index) : namePart).trim();
+  if (!leader) return null;
+
+  const trailing = verb?.[4]?.trim();
+  const note = [trailing, rest].filter(Boolean).join(' / ') || undefined;
+  return note ? { leader, note } : { leader };
+}
+
+/**
+ * Song leaders as last written to data-pool.json, with the plan they belong to.
+ *
+ * The booth displays read their leaders out of this file, so every other
+ * surface (the Matrix, the Live order of service) reads the same file for the
+ * plan the pool currently holds rather than re-deriving leaders from PCO. That
+ * is what keeps two screens in the building from naming different people for
+ * the same song — and it costs no PCO call. Callers fall back to parsing the
+ * item itself for plans the pool does not cover.
+ *
+ * Returns null when the pool is missing or malformed.
+ */
+export async function readPoolSongAssignments(): Promise<
+  { planId: string; songAssignments: SongAssignment[] } | null
+> {
+  try {
+    const pool = JSON.parse(await readFile(DATA_POOL_PATH, 'utf8')) as Partial<DataPool>;
+    if (!pool.planId || !Array.isArray(pool.songAssignments)) return null;
+    return { planId: pool.planId, songAssignments: pool.songAssignments };
+  } catch {
+    return null;
+  }
+}
+
+/** Normalized song title, so pool lookups survive stray casing and whitespace. */
+export const songKey = (title: string): string => title.trim().toLowerCase();
 
 async function getCredentials(): Promise<string> {
   // Env vars take precedence (CI / .env.local)
@@ -250,14 +435,21 @@ async function buildDataPool(): Promise<DataPool> {
   const planTitle = plan.attributes.title ?? plan.attributes.series_title ?? 'Untitled';
   const planDate = plan.attributes.sort_date ?? plan.attributes.dates ?? '';
 
-  // Step 2: Paginate through all non-declined team members. We drop the
-  // `?include=person` parameter — nicknames are now served from
-  // pcoSyncService's local cache (seeded once + kept live via webhooks).
+  // Step 2: Paginate through all non-declined team members.
+  //
+  // `person` is back in the include list. It was dropped in favour of
+  // pcoSyncService's local cache, but that cache only stays current if PCO's
+  // person webhooks reach this machine — and when they don't, it freezes at
+  // whatever it was seeded with and silently serves months-old nicknames. A
+  // sideload costs no extra request, only a bigger response, so the roster now
+  // carries its own nicknames and the cache is the fallback rather than the
+  // source of truth.
   const allMembers: PcoTeamMemberResource[] = [];
   const teamNames = new Map<string, string>();
+  const nicknames = new Map<string, string>();
 
   let nextEndpoint: string | null =
-    `/plans/${planId}/team_members?include=team&filter=not_declined&per_page=100`;
+    `/plans/${planId}/team_members?include=team,person&filter=not_declined&per_page=100`;
 
   while (nextEndpoint) {
     const resp: PcoTeamMembersResponse = await pcoFetch<PcoTeamMembersResponse>(nextEndpoint);
@@ -265,6 +457,9 @@ async function buildDataPool(): Promise<DataPool> {
     for (const item of resp.included) {
       if (item.type === 'Team') {
         teamNames.set(item.id, (item as PcoTeamResource).attributes.name);
+      } else if (item.type === 'Person') {
+        const nick = (item as PcoPersonResource).attributes.nickname?.trim();
+        if (nick) nicknames.set(item.id, nick);
       }
     }
 
@@ -280,10 +475,15 @@ async function buildDataPool(): Promise<DataPool> {
   // Step 3: Filter to Vocalists and Band only, map to DataPoolMember
   const vocalists: DataPoolMember[] = [];
   const band: DataPoolMember[] = [];
+  const additionalSeating: RosterMember[] = [];
 
   for (const member of allMembers) {
     const teamId = member.relationships.team.data?.id;
     if (!teamId) continue;
+    if (teamId === ADDITIONAL_SEATING_TEAM_ID) {
+      additionalSeating.push(toRosterMember(member, nicknames));
+      continue;
+    }
     if (teamId !== VOCALIST_TEAM_ID && teamId !== BAND_TEAM_ID) continue;
 
     const team: 'Vocalists' | 'Band' =
@@ -299,8 +499,14 @@ async function buildDataPool(): Promise<DataPool> {
     const personId = member.relationships.person.data?.id;
     const mapped: DataPoolMember = {
       id: member.id,
+      personId: personId ?? undefined,
       name: member.attributes.name,
-      nickname: pcoSync.getPersonById(personId)?.nickname ?? undefined,
+      // Straight off this response first; the cache only covers the gap when
+      // PCO didn't sideload the person for some reason.
+      nickname:
+        (personId ? nicknames.get(personId) : undefined) ??
+        pcoSync.getPersonById(personId)?.nickname ??
+        undefined,
       team,
       position: member.attributes.team_position_name ?? '',
       micAssignment,
@@ -320,39 +526,105 @@ async function buildDataPool(): Promise<DataPool> {
   vocalists.sort(byPosition);
   band.sort(byPosition);
 
-  // Step 4: Fetch plan items and extract <Name - Role> song leader tags (non-fatal)
+  // Step 4: Song leaders (non-fatal).
+  //
+  // PCO's own ItemAssignment is the source of truth for WHO leads a song; the
+  // leader tags we write into the description (`<Name - Role>`, or a
+  // `Name: Role` line per person — see src/lib/songLeaders.ts) supply the role,
+  // name the second person on a duet, and still stand in as the leader on plans
+  // nobody has assigned in PCO yet.
+  // Assignments ride along on this same items request via `include` — no extra
+  // call — and assignees are resolved against the roster already fetched above.
   const songAssignments: SongAssignment[] = [];
+  // Distinguishes "PCO says no song leaders are assigned yet" from "the items
+  // request failed". Both used to leave songAssignments empty and the write
+  // path had no way to tell them apart, so a transient failure overwrote a
+  // good leader list with nothing. Only the failure is retained.
+  let songAssignmentsFailed = false;
   try {
+    // personId → { name, teamId } for everyone scheduled on this plan.
+    const planPeople = new Map<string, { name: string; teamId: string | null }>();
+    for (const member of allMembers) {
+      const personId = member.relationships.person.data?.id;
+      if (!personId) continue;
+      planPeople.set(personId, {
+        name:   member.attributes.name,
+        teamId: member.relationships.team.data?.id ?? null,
+      });
+    }
+
     let itemsEndpoint: string | null =
-      `/service_types/${serviceTypeId}/plans/${planId}/items?order=sequence&per_page=100`;
+      `/service_types/${serviceTypeId}/plans/${planId}/items?order=sequence&per_page=100&include=item_assignments`;
 
     while (itemsEndpoint) {
       const resp: PcoPlanItemsResponse = await pcoFetch<PcoPlanItemsResponse>(itemsEndpoint);
-      for (const item of resp.data) {
-        if (item.attributes.item_type !== 'song') continue;
-        const desc = item.attributes.description ?? '';
-        const match = /<([^>]+)>/.exec(desc);
-        if (!match) continue;
-        const content = match[1].trim();
-        const dashIdx = content.indexOf(' - ');
-        if (dashIdx === -1) continue;
-        const leader = content.slice(0, dashIdx).trim();
-        const role = content.slice(dashIdx + 3).trim();
-        if (leader && role) {
-          songAssignments.push({
-            song: item.attributes.title ?? 'Untitled',
-            leader,
-            role,
-          });
+
+      const assignmentById = new Map<string, PcoItemAssignmentResource>();
+      for (const inc of resp.included ?? []) {
+        if (inc.type === 'ItemAssignment') {
+          assignmentById.set(inc.id, inc as unknown as PcoItemAssignmentResource);
         }
       }
+
+      for (const item of resp.data) {
+        if (item.attributes.item_type !== 'song') continue;
+
+        // Split this item's assignments by room: anyone rostered on the
+        // Additional Seating team leads that room, everyone else the main one.
+        // A song can carry several main-room assignments (a duet), so keep them
+        // all, in PCO's own order.
+        const mainLeaders: string[] = [];
+        let seatingLeader: string | null = null;
+
+        for (const ref of item.relationships?.item_assignments?.data ?? []) {
+          const assignable = assignmentById.get(ref.id)?.relationships?.assignable?.data;
+          if (assignable?.type !== 'Person') continue;
+          const scheduled = planPeople.get(assignable.id);
+          // Falls back to the local people cache for an assignee who is not on
+          // the plan's roster (a guest, say) — still no outbound call.
+          const name = scheduled?.name ?? pcoSync.getPersonById(assignable.id)?.name;
+          if (!name) continue;
+          if (scheduled?.teamId === ADDITIONAL_SEATING_TEAM_ID) {
+            seatingLeader ??= name;
+          } else if (!mainLeaders.includes(name)) {
+            mainLeaders.push(name);
+          }
+        }
+
+        const tagged  = parseSongLeaderTags(item.attributes.description);
+        const seating = parseAdditionalSeatingTag(item.attributes.description);
+
+        // PCO's assignees keep their full spelling and lead the list; the
+        // description supplies each person's role and anyone PCO doesn't name.
+        const leaders = mergeSongLeaders(mainLeaders, tagged);
+        if (leaders.length === 0) continue;
+
+        const additionalSeating: AdditionalSeatingLead | undefined =
+          seatingLeader ? { leader: seatingLeader, ...(seating?.note ? { note: seating.note } : {}) }
+          : seating     ? seating
+          : undefined;
+
+        songAssignments.push({
+          song:    item.attributes.title ?? 'Untitled',
+          leader:  leaders[0].name,
+          role:    leaders[0].role,
+          leaders,
+          ...(additionalSeating ? { additionalSeating } : {}),
+        });
+      }
+
       itemsEndpoint = resp.links?.next
         ? resp.links.next.replace(PCO_BASE, '')
         : null;
     }
   } catch {
-    // Non-fatal — song assignments will be empty if items fetch fails
+    // Non-fatal to the sync, but the write path must not treat the resulting
+    // empty list as fact — see retainDataPool.
+    songAssignmentsFailed = true;
   }
+
+  // Step 5: College Worship roster (non-fatal, throttled).
+  const college = await buildCollegePool((await readDataPool())?.college);
 
   return {
     planId,
@@ -361,8 +633,83 @@ async function buildDataPool(): Promise<DataPool> {
     lastSynced: new Date().toISOString(),
     vocalists,
     band,
+    additionalSeating,
+    ...(college ? { college } : {}),
     songAssignments,
+    ...(songAssignmentsFailed ? { songAssignmentsFailed: true } : {}),
   };
+}
+
+function toRosterMember(
+  member: PcoTeamMemberResource,
+  nicknames: Map<string, string>,
+): RosterMember {
+  const personId = member.relationships.person.data?.id;
+  return {
+    personId: personId ?? undefined,
+    name: member.attributes.name,
+    nickname:
+      (personId ? nicknames.get(personId) : undefined) ??
+      pcoSync.getPersonById(personId)?.nickname ??
+      undefined,
+    position: member.attributes.team_position_name ?? '',
+    status: member.attributes.status,
+  };
+}
+
+/**
+ * The next upcoming College Worship plan's team.
+ *
+ * Returns `prev` untouched while it is younger than COLLEGE_REFRESH_MS, and
+ * also when the fetch fails — a PCO blip must not blank the sheet's College
+ * rows. A College plan with nobody scheduled still comes back as an empty
+ * roster, which is the truth and is written as such.
+ */
+async function buildCollegePool(prev: CollegePool | undefined): Promise<CollegePool | undefined> {
+  if (prev) {
+    const age = Date.now() - new Date(prev.lastSynced).getTime();
+    if (Number.isFinite(age) && age >= 0 && age < COLLEGE_REFRESH_MS) return prev;
+  }
+
+  try {
+    const plansResp = await pcoFetch<PcoPlansResponse>(
+      `/service_types/${COLLEGE_SERVICE_TYPE_ID}/plans?filter=future&per_page=1&order=sort_date`
+    );
+    const plan = plansResp.data[0];
+    if (!plan) return prev;
+
+    const members: RosterMember[] = [];
+    let nextEndpoint: string | null =
+      `/service_types/${COLLEGE_SERVICE_TYPE_ID}/plans/${plan.id}/team_members?include=team,person&filter=not_declined&per_page=100`;
+
+    while (nextEndpoint) {
+      const resp: PcoTeamMembersResponse = await pcoFetch<PcoTeamMembersResponse>(nextEndpoint);
+
+      const nicknames = new Map<string, string>();
+      for (const item of resp.included) {
+        if (item.type !== 'Person') continue;
+        const nick = (item as PcoPersonResource).attributes.nickname?.trim();
+        if (nick) nicknames.set(item.id, nick);
+      }
+
+      for (const member of resp.data) {
+        if (member.relationships.team.data?.id !== COLLEGE_TEAM_ID) continue;
+        members.push(toRosterMember(member, nicknames));
+      }
+
+      nextEndpoint = resp.links?.next ? resp.links.next.replace(PCO_BASE, '') : null;
+    }
+
+    return {
+      planId: plan.id,
+      planTitle: plan.attributes.title ?? plan.attributes.series_title ?? 'Untitled',
+      planDate: plan.attributes.sort_date ?? plan.attributes.dates ?? '',
+      lastSynced: new Date().toISOString(),
+      members,
+    };
+  } catch {
+    return prev;
+  }
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -412,21 +759,57 @@ export async function fetchPCOPlan(): Promise<DataPool> {
   return cache.lock;
 }
 
+/** The pool as last written, or null if there isn't one yet / it's unreadable. */
+async function readDataPool(): Promise<DataPool | null> {
+  try {
+    const parsed = JSON.parse(await readFile(DATA_POOL_PATH, 'utf8')) as DataPool;
+    return parsed?.planId ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Persist a DataPool snapshot to src/data/data-pool.json.
+ *
+ * Returns what was actually written, which may carry sections forward from the
+ * previous sync — callers that broadcast the result (server.ts's `pco:sync`)
+ * must send the retained pool, not the raw fetch, or clients see the blank.
  */
-export async function writeDataPool(data: DataPool): Promise<void> {
-  await writeFile(DATA_POOL_PATH, JSON.stringify(data, null, 2), 'utf-8');
+export async function writeDataPool(data: DataPool): Promise<DataPool> {
+  return withDataPoolLock(async () => {
+    const prev = await readDataPool();
+
+    // Before a plan rollover throws the old roster away, keep a copy. Mirrors
+    // production-meeting.prev.json.
+    if (prev && prev.planId !== data.planId) {
+      try {
+        await writeFile(DATA_POOL_PREV_PATH, JSON.stringify(prev, null, 2), 'utf-8');
+      } catch {
+        /* the sync must not fail because the backup couldn't be written */
+      }
+    }
+
+    const merged = retainDataPool(data, prev);
+    await writeDataPoolFile(merged);
+    return merged;
+  });
 }
 
 /**
  * Fetch from PCO and immediately write the result to data-pool.json.
+ *
+ * Also drops the plan-items cache so the very next fetchPlanItems() call
+ * returns the live plan order rather than up-to-5-minute-old items. Without
+ * this the item TTL and the sync interval are both 5 minutes and drift against
+ * each other, so a reordered plan could take ~10 minutes to reach /monitor2.
  */
 export async function syncPCOToDataPool(): Promise<DataPool> {
   clearPcoCache();
+  clearPlanItemsCache();
   const data = await fetchPCOPlan();
-  await writeDataPool(data);
-  return data;
+  // The written pool, not the raw fetch — it may be carrying a section forward.
+  return writeDataPool(data);
 }
 
 // ─── Plan Items ───────────────────────────────────────────────────────────────
@@ -456,10 +839,30 @@ interface PcoPlanItemResource {
   id: string;
   type: string;
   attributes: PcoPlanItemAttributes;
+  relationships?: {
+    item_assignments?: { data?: { id: string; type: string }[] | null };
+  };
+}
+
+/**
+ * PCO's official "who leads this item" record. NOTE: `include=item_assignments`
+ * sideloads these, but `include=item_assignments.assignable` does NOT sideload
+ * the Person — PCO returns the reference only. Assignee names therefore have to
+ * be resolved locally (plan roster, then the people cache), never with a
+ * follow-up request.
+ */
+interface PcoItemAssignmentResource {
+  id: string;
+  type: 'ItemAssignment';
+  attributes?: { assignable_type?: string | null };
+  relationships?: {
+    assignable?: { data?: { id: string; type: string } | null };
+  };
 }
 
 interface PcoPlanItemsResponse {
   data: PcoPlanItemResource[];
+  included?: ({ id: string; type: string } & Record<string, unknown>)[];
   links?: { next?: string | null };
 }
 
@@ -469,6 +872,11 @@ interface PcoPlanItemsResponse {
 // to PCO on every navigation.
 const PLAN_ITEMS_TTL_MS = 5 * 60 * 1000;
 const planItemsCache    = new Map<string, { items: PcoPlanItem[]; ts: number }>();
+
+/** Drop cached plan items so the next fetch reflects the live plan order. */
+export function clearPlanItemsCache(): void {
+  planItemsCache.clear();
+}
 
 /**
  * Fetch all ordered items for a plan — used by the scene auto-advance logic

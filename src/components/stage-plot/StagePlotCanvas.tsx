@@ -3,6 +3,7 @@
 import {
   useState,
   useEffect,
+  useMemo,
   useRef,
   useCallback,
   useLayoutEffect,
@@ -10,7 +11,6 @@ import {
 import type { StagePositions, PuckPosition, StageAsset, StageTextLabel, StageObjectChoice } from '@/lib/stage-positions';
 import type { PcoPlanItem } from '@/lib/pco';
 import { DEFAULT_UI_CONFIG, type StageUiConfig, type PeopleUiConfig, type UiConfig } from '@/config/uiDefaults';
-import { loadDisplayDataAction } from '@/app/actions/displays';
 import {
   saveScene,
   migrateDefaultScene,
@@ -19,6 +19,8 @@ import {
   setActiveScene,
   updateAssets,
   updateTextLabels,
+  getStagePositions,
+  loadStageMembersAction,
 } from '@/app/actions/stage';
 
 // ─── SSC socket payload ───────────────────────────────────────────────────────
@@ -132,12 +134,129 @@ const VOCAL_TEMPLATES: VocalTemplate[] = [
 type Pos       = { x: number; y: number };
 type Positions = Record<string, Pos>;
 
+export interface MemberRole {
+  position: string;
+  team: 'Vocalists' | 'Band';
+}
+
 export interface StageMember {
   id: string;
   name: string;
   position: string;
   team: 'Vocalists' | 'Band';
   micAssignment: string | null;
+  /**
+   * Roles this person fills beyond their primary one, populated by
+   * mergeDuplicateRoles() when PCO schedules the same person on more than one
+   * team (e.g. a frontline vocalist also playing acoustic).
+   */
+  extraRoles?: MemberRole[];
+}
+
+// ─── MJPEG background ──────────────────────────────────────────────────────────
+
+/** How often the live stream connection is recycled to bound memory growth. */
+const STREAM_RECYCLE_MS = 10 * 60 * 1000;
+/** Delay before retrying after the stream errors out. */
+const STREAM_RETRY_MS   = 4_000;
+
+/**
+ * Camera background for the stage kiosks.
+ *
+ * An MJPEG endpoint is a single HTTP response that never ends, so a plain
+ * `<img src={stream}>` has two failure modes on a screen that runs all day:
+ * the decoded-frame buffer grows for as long as the connection lives, and if the
+ * camera or the network hiccups the `<img>` goes to its broken state and never
+ * retries — which is the display that "goes away" after a while.
+ *
+ * This keeps two stacked <img> layers and hands over between them: the standby
+ * layer is given a fresh cache-busted URL, and only once it has decoded its
+ * first frame (`onLoad`) does it become visible and the outgoing layer get its
+ * `src` cleared, which aborts that connection and releases its buffers. The swap
+ * is frame-accurate so nothing blinks. Errors trigger the same handover on a
+ * short retry timer, so the picture heals itself instead of staying broken.
+ *
+ * Key this on `src` — a different stream URL means starting over from scratch.
+ */
+function StreamBackground({ src, style }: { src: string; style: React.CSSProperties }) {
+  // Each layer holds the URL it should load ('' = idle/disconnected).
+  const [layers, setLayers]   = useState<[string, string]>([src, '']);
+  const [visible, setVisible] = useState<0 | 1>(0);
+  const visibleRef            = useRef<0 | 1>(0);
+  const generationRef         = useRef(0);
+  const timerRef              = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => { visibleRef.current = visible; }, [visible]);
+
+  // Point the standby layer at a fresh connection. It stays invisible until its
+  // onLoad fires, so a failed reconnect never blanks the picture on screen.
+  const reconnect = useCallback(() => {
+    const standby = visibleRef.current === 0 ? 1 : 0;
+    const gen     = ++generationRef.current;
+    const sep     = src.includes('?') ? '&' : '?';
+    setLayers(prev => {
+      const next: [string, string] = [prev[0], prev[1]];
+      next[standby] = `${src}${sep}_r=${gen}`;
+      return next;
+    });
+  }, [src]);
+
+  // Scheduled recycle — bounds how long any one connection (and its buffers) lives.
+  useEffect(() => {
+    const id = setInterval(reconnect, STREAM_RECYCLE_MS);
+    return () => clearInterval(id);
+  }, [reconnect]);
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  const handleLoad = (idx: 0 | 1) => {
+    if (idx === visibleRef.current) return; // already the live layer
+    visibleRef.current = idx;
+    setVisible(idx);
+    // Drop the old connection now that its replacement is showing frames.
+    setLayers(prev => {
+      const next: [string, string] = [prev[0], prev[1]];
+      next[idx === 0 ? 1 : 0] = '';
+      return next;
+    });
+  };
+
+  const handleError = (idx: 0 | 1) => {
+    // Only the live layer failing is worth reacting to immediately; a standby
+    // that fails just means this reconnect attempt lost, so retry either way.
+    if (timerRef.current) return;
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      if (idx !== visibleRef.current) {
+        // Clear the dead standby so we don't leave a broken request hanging.
+        setLayers(prev => {
+          const next: [string, string] = [prev[0], prev[1]];
+          next[idx] = '';
+          return next;
+        });
+      }
+      reconnect();
+    }, STREAM_RETRY_MS);
+  };
+
+  return (
+    <>
+      {([0, 1] as const).map(idx => (
+        layers[idx]
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img
+              key={layers[idx]}
+              src={layers[idx]}
+              alt=""
+              draggable={false}
+              onLoad={() => handleLoad(idx)}
+              onError={() => handleError(idx)}
+              style={{ ...style, opacity: visible === idx ? 1 : 0 }}
+            />
+          : null
+      ))}
+    </>
+  );
 }
 
 interface Props {
@@ -164,6 +283,16 @@ interface Props {
 
 function getPosKey(m: StageMember): string { return m.position; }
 
+/** True when two rosters are identical in the fields the canvas renders. */
+function sameRoster(a: StageMember[], b: StageMember[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((m, i) => {
+    const n = b[i]!;
+    return m.id === n.id && m.name === n.name && m.position === n.position
+        && m.team === n.team && m.micAssignment === n.micAssignment;
+  });
+}
+
 function getTeamRgb(position: string, team: 'Vocalists' | 'Band'): string {
   if (team === 'Band') {
     const p = position.trim().toLowerCase();
@@ -177,6 +306,49 @@ function getTeamRgb(position: string, team: 'Vocalists' | 'Band'): string {
   return '255, 210, 60';
 }
 
+
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Collapse people scheduled on more than one team into a single card.
+ *
+ * PCO lists a vocalist who also plays acoustic as two separate members, which
+ * would otherwise render (and have to be dragged) as two pucks. The mic-holding
+ * entry becomes the primary so the card keeps its RF telemetry, its saved
+ * `position` puck key, and its place in the vocal templates; the other roles
+ * ride along in `extraRoles` for display.
+ */
+function mergeDuplicateRoles(list: StageMember[]): StageMember[] {
+  const groups = new Map<string, StageMember[]>();
+  for (const m of list) {
+    const key   = normalizeName(m.name);
+    const group = groups.get(key);
+    if (group) group.push(m);
+    else groups.set(key, [m]);
+  }
+
+  const out     = [];
+  const emitted = new Set<string>();
+  for (const m of list) {
+    const key = normalizeName(m.name);
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+
+    const group = groups.get(key)!;
+    if (group.length === 1) { out.push(m); continue; }
+
+    const primary = group.find(g => g.micAssignment) ?? group[0]!;
+    out.push({
+      ...primary,
+      extraRoles: group
+        .filter(g => g !== primary)
+        .map(g => ({ position: g.position, team: g.team })),
+    });
+  }
+  return out;
+}
 
 function formatDate(iso: string): string {
   if (!iso) return '';
@@ -298,6 +470,9 @@ export function StagePlotCanvas({
   // Members start from the server prop, then refresh from data-pool.json on a
   // 30s poll (no external API) so name/position/mic changes appear hands-free.
   const [members, setMembers] = useState(initialMembers);
+  // Everything downstream — pucks, puck keys, staging, templates — works off the
+  // merged list so a double-booked person is one card, not two.
+  const mergedMembers = useMemo(() => mergeDuplicateRoles(members), [members]);
   const [scale,           setScale]           = useState(1);
   const [reversed,        setReversed]        = useState(initialReversed);
   const [positions,       setPositions]       = useState<Positions>({});
@@ -346,10 +521,10 @@ export function StagePlotCanvas({
   });
 
   const activeSceneIdRef = useRef(activeSceneId);
-  const membersRef       = useRef(members);
+  const membersRef       = useRef(mergedMembers);
   const positionsRef     = useRef<Positions>({});
   useEffect(() => { activeSceneIdRef.current = activeSceneId; }, [activeSceneId]);
-  useEffect(() => { membersRef.current = members; }, [members]);
+  useEffect(() => { membersRef.current = mergedMembers; }, [mergedMembers]);
   useEffect(() => { positionsRef.current = positions; }, [positions]);
 
   // Live SSC state keyed by RF number
@@ -368,13 +543,79 @@ export function StagePlotCanvas({
   const socketRef      = useRef<{ emit: (ev: string, d: unknown) => void } | null>(null);
   const lastEmitMsRef  = useRef<number>(0);
 
+  // ── Periodic member refresh (every 30s, no external API) ──────────────────────
+  // Re-reads the whole roster out of data-pool.json via a server action, so
+  // people added to or removed from the plan appear/disappear on the kiosk
+  // screens hands-free. (The previous version only patched names onto members it
+  // already had, which is why a re-scheduled plan never reached the displays
+  // without someone reloading the browser.) Positions are keyed separately by
+  // position name, so an unchanged person keeps their spot on stage.
+  const refreshMembers = useCallback(async () => {
+    try {
+      const next = await loadStageMembersAction();
+      if (next.length === 0) return;
+      setMembers(prev => (sameRoster(prev, next) ? prev : next));
+    } catch { /* ignore — retry next tick */ }
+  }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => { void refreshMembers(); }, 30_000);
+    return () => clearInterval(id);
+  }, [refreshMembers]);
+
+  // ── Reconnect resync ─────────────────────────────────────────────────────────
+  // Pulls the authoritative stage state back from disk. Invoked by the socket's
+  // `connect` handler on every reconnect (never on first load — the server
+  // already rendered that state into the page).
+  const resync = useCallback(async () => {
+    try {
+      const data = await getStagePositions();
+      setAssets(data.stageAssets ?? []);
+      setTextLabels(data.stageTextLabels ?? []);
+      setSceneCache(() => {
+        const out: Record<string, Record<string, Pos>> = {};
+        for (const [id, scene] of Object.entries(data.scenes)) out[id] = scene.puckPositions ?? {};
+        return out;
+      });
+      // Don't yank a puck out from under someone mid-drag.
+      if (!drag.current) {
+        const resolved = resolveScenePositions(data, activeSceneIdRef.current);
+        setPositions(prev => mergeWithStaging(membersRef.current, { ...prev, ...resolved }));
+      }
+    } catch { /* server not back yet — the next reconnect will retry */ }
+    void refreshMembers();
+  }, [refreshMembers]);
+
   // ── Socket.io ─────────────────────────────────────────────────────────────────
+  // Runs once: `resync` and `refreshMembers` are stable callbacks, so listing
+  // them as deps doesn't cause the socket to be torn down and rebuilt.
   useEffect(() => {
     let cleanup: (() => void) | undefined;
+    // The first `connect` is the initial handshake — the page was server-rendered
+    // with current state, so there's nothing to pull down. Every later one is a
+    // reconnect and does need a resync.
+    let firstConnect = true;
     (async () => {
       const { io } = await import('socket.io-client');
       const socket = io({ path: '/api/socket' });
       socketRef.current = socket;
+
+      // Re-sync after every reconnect.
+      //
+      // Scene changes, asset edits and text edits are fire-and-forget broadcasts
+      // — there's no replay. A kiosk that lost its socket for even a moment (app
+      // restart, Wi-Fi blip, display asleep) therefore missed them permanently
+      // and sat there showing a stale stage until someone reloaded it. Socket.io
+      // reconnects on its own; this pulls the authoritative state back down when
+      // it does, so the screens self-heal.
+      socket.on('connect', () => {
+        if (firstConnect) { firstConnect = false; return; }
+        void resync();
+      });
+
+      // Fresh PCO sync landed on the server — pull the new roster immediately
+      // rather than waiting out the rest of the 30s poll.
+      socket.on('pco:sync', () => { void refreshMembers(); });
 
       // Live config edits from the /config page — update the stage instantly.
       socket.on('config:update', (cfg: UiConfig) => {
@@ -455,30 +696,7 @@ export function StagePlotCanvas({
       cleanup = () => { socketRef.current = null; socket.disconnect(); };
     })();
     return () => cleanup?.();
-  }, []);
-
-  // ── Periodic member refresh (every 30s, no external API) ──────────────────────
-  // Re-reads data-pool.json via a server action so member names / positions / mic
-  // assignments update without a manual browser refresh. Matches each existing
-  // member by id; preserves their on-stage position (keyed separately).
-  useEffect(() => {
-    let alive = true;
-    const refresh = async () => {
-      try {
-        const data = await loadDisplayDataAction();
-        if (!alive) return;
-        // rfKey → assignment; also index by member id is not available, so update
-        // each member from the assignment that matches its current micAssignment.
-        setMembers(prev => prev.map(m => {
-          const a = m.micAssignment ? data.assignments[m.micAssignment] : undefined;
-          if (!a) return m;
-          return { ...m, name: a.name, position: a.position };
-        }));
-      } catch { /* ignore — retry next tick */ }
-    };
-    const id = setInterval(refresh, 30_000);
-    return () => { alive = false; clearInterval(id); };
-  }, []);
+  }, [resync, refreshMembers]);
 
   // ── Scale ────────────────────────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -521,7 +739,7 @@ export function StagePlotCanvas({
 
     if (hasServerData) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPositions(mergeWithStaging(members, serverPos));
+      setPositions(mergeWithStaging(mergedMembers, serverPos));
       return;
     }
 
@@ -536,15 +754,15 @@ export function StagePlotCanvas({
       localStorage.removeItem(LEGACY_POSITIONS_KEY);
     }
 
-    setPositions(mergeWithStaging(members, legacy));
+    setPositions(mergeWithStaging(mergedMembers, legacy));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── New-member detection ──────────────────────────────────────────────────────
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPositions(prev => mergeWithStaging(members, prev));
-  }, [members]);
+    setPositions(prev => mergeWithStaging(mergedMembers, prev));
+  }, [mergedMembers]);
 
   // ── Drag ─────────────────────────────────────────────────────────────────────
   const drag = useRef<{
@@ -960,12 +1178,11 @@ export function StagePlotCanvas({
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
         >
-          {/* MJPEG / streaming background — browser handles frame swaps natively */}
+          {/* MJPEG / streaming background — self-healing, see StreamBackground */}
           {backgroundIsStream && (
-            <img
+            <StreamBackground
+              key={stageImage}
               src={stageImage}
-              alt=""
-              draggable={false}
               style={{
                 position:      'absolute',
                 inset:          0,
@@ -1246,7 +1463,7 @@ export function StagePlotCanvas({
           })}
 
           {/* ── Pucks ─────────────────────────────────────────────────────────── */}
-          {members.map(member => {
+          {mergedMembers.map(member => {
             const posKey = getPosKey(member);
             const base   = positions[posKey] ?? { x: STAGING_X, y: STAGING_Y };
             const displayX = reversed ? STAGE_W - base.x - BOX    : base.x;
@@ -1273,9 +1490,12 @@ export function StagePlotCanvas({
             const isActive   = isLive && signal !== null && signal > 10;
             const isSelected = selected   === posKey;
             const isHovered  = hoveredKey === posKey;
-            const isMismatch = !!(hwName && hwName.toLowerCase().trim() !== member.name.toLowerCase().trim());
 
             const teamRgb  = getTeamRgb(member.position, member.team);
+            // A double-booked person gets a split card: primary team color on the
+            // left half, their other team's color on the right.
+            const secondRole = member.extraRoles?.[0] ?? null;
+            const secondRgb  = secondRole ? getTeamRgb(secondRole.position, secondRole.team) : null;
             const battClr  = batteryColor(battery);
             const photo     = lookupPhoto(photoMap, hwName, member.name);
             const firstName = member.name.split(/\s+/)[0] ?? member.name;
@@ -1302,12 +1522,19 @@ export function StagePlotCanvas({
               ? 'breathe 3.5s ease-in-out infinite'
               : undefined;
 
+            // Mute / selection / offline are transient states worth more than the
+            // decorative edge, so they keep the border; the split ring fills in
+            // for the plain case (see splitRing below).
+            const showSplitRing = !!secondRgb && !isMuted && !isSelected && !isOffline;
+
             const puckBorder = isMuted
               ? '2px solid rgba(245,158,11,0.85)'
               : isSelected
               ? '2px solid rgba(255,255,255,0.75)'
               : isOffline
               ? '1px solid rgba(255,255,255,0.06)'
+              : showSplitRing
+              ? 'none'
               : '1px solid rgba(255,255,255,0.11)';
 
             return (
@@ -1375,12 +1602,33 @@ export function StagePlotCanvas({
                   zIndex:                1,
                 }}>
 
-                  {/* Team color accent bar */}
+                  {/* Team color accent bar — hard split for dual-role members */}
                   <div style={{
                     height:     2,
                     flexShrink: 0,
-                    background: `linear-gradient(90deg, rgba(${teamRgb},0.9) 0%, rgba(${teamRgb},0.2) 100%)`,
+                    background: secondRgb
+                      ? `linear-gradient(90deg, rgba(${teamRgb},0.9) 0 50%, rgba(${secondRgb},0.9) 50% 100%)`
+                      : `linear-gradient(90deg, rgba(${teamRgb},0.9) 0%, rgba(${teamRgb},0.2) 100%)`,
                   }} />
+
+                  {/* Split border — left half primary team, right half the other.
+                      Masking a gradient down to a ring is the only way to get a
+                      two-tone border that follows the rounded corners. */}
+                  {showSplitRing && (
+                    <div style={{
+                      position:            'absolute',
+                      inset:                0,
+                      borderRadius:         12,
+                      padding:              2,
+                      background:          `linear-gradient(90deg, rgba(${teamRgb},0.85) 0 50%, rgba(${secondRgb},0.85) 50% 100%)`,
+                      WebkitMask:          'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                      WebkitMaskComposite: 'xor',
+                      mask:                'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+                      maskComposite:       'exclude',
+                      pointerEvents:       'none',
+                      zIndex:               3,
+                    }} />
+                  )}
 
                   {/* Photo background — uniform people-photo zoom from /config */}
                   {photo && (
@@ -1507,8 +1755,7 @@ export function StagePlotCanvas({
                             {hwName?.slice(0, 8) ?? firstName}
                           </div>
                           <div style={{
-                            fontSize:      12,
-                            color:         `rgba(${teamRgb},0.65)`,
+                            fontSize:      secondRole ? 10 : 12,
                             letterSpacing: '0.04em',
                             marginTop:     2,
                             overflow:      'hidden',
@@ -1516,7 +1763,17 @@ export function StagePlotCanvas({
                             whiteSpace:    'nowrap',
                             maxWidth:       BOX - 16,
                           }}>
-                            {formatPositionLabel(member.position, member.team)}
+                            <span style={{ color: `rgba(${teamRgb},0.65)` }}>
+                              {formatPositionLabel(member.position, member.team)}
+                            </span>
+                            {secondRole && (
+                              <>
+                                <span style={{ color: 'rgba(255,255,255,0.25)', padding: '0 3px' }}>·</span>
+                                <span style={{ color: `rgba(${secondRgb},0.75)` }}>
+                                  {formatPositionLabel(secondRole.position, secondRole.team)}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1638,7 +1895,7 @@ export function StagePlotCanvas({
                     background:           'rgba(4, 8, 18, 0.96)',
                     backdropFilter:       'blur(8px)',
                     WebkitBackdropFilter: 'blur(8px)',
-                    border:               `1px solid ${isMismatch ? 'rgba(245,158,11,0.6)' : 'rgba(0,212,255,0.18)'}`,
+                    border:               '1px solid rgba(0,212,255,0.18)',
                     borderRadius:          8,
                     padding:              '6px 10px',
                     minWidth:              130,
@@ -1650,14 +1907,9 @@ export function StagePlotCanvas({
                     <div style={{ fontSize: 9, color: 'rgba(0,212,255,0.55)', letterSpacing: '0.1em', marginBottom: 3, textTransform: 'uppercase' }}>
                       Hardware
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: isMismatch ? '#f59e0b' : '#fff' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>
                       {hwName ?? '—'}
                     </div>
-                    {isMismatch && (
-                      <div style={{ fontSize: 9, color: 'rgba(245,158,11,0.7)', marginTop: 3 }}>
-                        PCO: {member.name}
-                      </div>
-                    )}
                     {battery !== null && (
                       <div style={{ fontSize: 8, color: battClr, marginTop: 4, fontFamily: 'monospace' }}>
                         {battery}% {lifetime !== null ? `· ${lifetime}m` : ''}

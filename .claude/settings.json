@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"const t=require\\('./tsconfig.json'\\); console.log\\('strict='+t.compilerOptions.strict, 'noUncheckedIndexedAccess='+t.compilerOptions.noUncheckedIndexedAccess\\)\")",
+      "Bash(echo \"done exit=$?\")",
+      "Bash(awk '{ printf \"L%02d %s\\\\n\", NR, $0 }' /tmp/livetest.out)",
+      "Bash(echo \"BUILD_EXIT=$?\")",
+      "Bash(python3 -c ' *)",
+      "WebSearch",
+      "WebFetch(domain:developer.planning.center)",
+      "Bash(echo \"exit=$?\")",
+      "Bash(tee /tmp/tsc3.txt)",
+      "Bash(echo \"exit=$? lines=$\\(wc -l < /tmp/tscout.txt\\)\")",
+      "Bash(awk 'NR>=246 && NR<=394 && /run\\\\./' src/app/live/LiveClient.tsx)",
+      "Bash(awk 'NR>=246 && NR<=394 && /onResetRun|p\\\\.run/' src/app/live/LiveClient.tsx)",
+      "Bash(curl -s --max-time 20 http://localhost:5050/live -o /tmp/live.html -w \"http=%{http_code} bytes=%{size_download} time=%{time_total}s\\\\n\")",
+      "Bash(git commit *)",
+      "Bash(awk 'NR>=255 && NR<=285 {printf \"%d: %s\\\\n\", NR, $0}' src/app/live/LiveClient.tsx)"
+    ]
+  }
+}
