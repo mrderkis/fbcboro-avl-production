@@ -5,7 +5,7 @@ import type { CardState } from '@/app/micboard/MicboardClient';
 import type { SongAssignment } from '@/lib/pco';
 import { nameForms, songLeadersOf } from '@/lib/songLeaders';
 import { loadDisplayDataAction, loadAcousticPairingAction } from '@/app/actions/displays';
-import { applyAcousticSwap } from '@/app/mic-check/acousticSwap';
+import { applyAcousticSwap, confirmAcousticRf, liveWho } from '@/app/mic-check/acousticSwap';
 import {
   MONITOR_DESIGN_WIDTH,
   type MonitorUiConfig,
@@ -1074,7 +1074,7 @@ export function MonitorDisplayClient({
   const [muteConfigByRf, setMuteConfigByRf] = useState<Record<string, MuteConfig>>({});
   // RF key of the vocalist who is also on acoustic; that mic moves next to the
   // ACOUSTIC card (across monitors — see the layout memo below).
-  const [acousticRf, setAcousticRf] = useState<string | null>(initialAcousticRf);
+  const [rosterAcousticRf, setAcousticRf] = useState<string | null>(initialAcousticRf);
 
   // Live-editable UI config. Seeded from server props (the page is force-dynamic,
   // so a fresh navigation always remounts with current values); thereafter the
@@ -1232,6 +1232,14 @@ export function MonitorDisplayClient({
     () => new Map(cards.map(c => [c.rfKey, c.vacant ? { ...c, hardwareName: '' } : c])),
     [cards],
   );
+  // The roster's pick, re-checked against the live receiver names: the card
+  // that moves next to ACOUSTIC must be the one showing the acoustic player.
+  const acousticRf = useMemo(() => {
+    const who: Record<string, string> = {};
+    for (const c of cards) who[c.rfKey] = liveWho(c);
+    return confirmAcousticRf(rosterAcousticRf, who);
+  }, [cards, rosterAcousticRf]);
+
   const layout = useMemo(() => {
     const nameByRf: Record<string, string> = {};
     for (const c of cards) nameByRf[c.rfKey] = c.name;

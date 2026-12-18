@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -20,6 +20,7 @@ const NAV_LINKS = [
   { href: '/matrix/broadcast',   label: 'BROADCAST'  },
   { href: '/matrix/admin',       label: 'DISPLAYS'   },
   { href: '/production-meeting', label: 'PROD MTG'   },
+  { href: '/console-names',      label: 'CONSOLE'    },
   { href: '/config',             label: 'CONFIG'     },
   { href: '/admin',              label: 'ADMIN'      },
 ];
@@ -42,6 +43,16 @@ export function NavBar() {
   const pathname = usePathname();
   // null server snapshot = suppress render until client hydrates (no SSR mismatch)
   const productionMode = useSyncExternalStore(subscribe, getSnapshot, () => null);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the links row scrolls sideways — bring the current page's link
+  // into view. Scrolls only the strip, never the page.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const el = strip?.querySelector<HTMLElement>('[data-active]');
+    if (!strip || !el) return;
+    strip.scrollLeft = el.offsetLeft - strip.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
+  }, [pathname, productionMode]);
 
   const toggle = () => {
     localStorage.setItem(STORAGE_KEY, String(!productionMode));
@@ -69,19 +80,27 @@ export function NavBar() {
     );
   }
 
+  // The links row scrolls sideways on its own (scrollbar hidden) instead of
+  // widening the page — 18 links don't fit a phone, and an over-wide nav made
+  // mobile browsers zoom every page out to fit it.
   return (
-    <nav className="flex items-center justify-between px-4 h-9 bg-zinc-950 border-b border-zinc-800 shrink-0">
-      <div className="flex items-center gap-1">
-        <span className="text-zinc-600 text-[10px] font-bold tracking-widest uppercase mr-3 select-none">
-          PRODUCTION HUB
-        </span>
+    <nav className="flex items-center gap-2 px-2 sm:px-4 h-10 sm:h-9 bg-zinc-950 border-b border-zinc-800 shrink-0 min-w-0">
+      <Link
+        href="/"
+        className="shrink-0 text-zinc-500 hover:text-zinc-300 text-[10px] font-bold tracking-widest uppercase px-2 py-1 sm:py-0.5 sm:mr-2 rounded hover:bg-zinc-900 select-none"
+      >
+        <span className="sm:hidden">HUB</span>
+        <span className="hidden sm:inline">PRODUCTION HUB</span>
+      </Link>
+      <div ref={stripRef} className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {NAV_LINKS.map(({ href, label }) => {
           const active = pathname === href || pathname.startsWith(href + '/');
           return (
             <Link
               key={href}
               href={href}
-              className={`px-3 py-0.5 rounded text-[11px] font-bold tracking-widest uppercase transition-colors ${
+              data-active={active || undefined}
+              className={`shrink-0 whitespace-nowrap px-3 py-1 sm:py-0.5 rounded text-[11px] font-bold tracking-widest uppercase transition-colors ${
                 active
                   ? 'bg-zinc-800 text-white'
                   : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900'
@@ -95,9 +114,11 @@ export function NavBar() {
 
       <button
         onClick={toggle}
-        className="text-[10px] font-bold tracking-widest uppercase text-zinc-600 hover:text-zinc-400 transition-colors px-2 py-0.5 rounded hover:bg-zinc-900"
+        title="Production Mode"
+        className="shrink-0 text-[10px] font-bold tracking-widest uppercase text-zinc-600 hover:text-zinc-400 transition-colors px-2 py-1 sm:py-0.5 rounded hover:bg-zinc-900"
       >
-        PRODUCTION MODE
+        <span className="sm:hidden">PROD</span>
+        <span className="hidden sm:inline">PRODUCTION MODE</span>
       </button>
     </nav>
   );

@@ -43,11 +43,17 @@ export const monitorLayout = {
    * array if you prefer those over the R<n>.<c> shorthand. Empty string '' to
    * leave a slot blank.
    *
+   * 'OPEN' reserves an empty spot. Put it just before ACOUSTIC: when the
+   * acoustic player also sings, their vocal mic moves into it (and the spot it
+   * came from shows as a dashed placeholder); otherwise it stays blank.
+   *
    * Cards render left-to-right in the order they appear here, anchored at the
    * left edge of the canvas. The length of the array IS the card count.
    */
   monitor1Slots: ['R1.1', 'R1.2', 'R2.1', 'R2.2', 'R3.1', 'R3.2', 'R4.1', 'R4.2', 'R5.1', 'R5.2'],
-  monitor2Slots: ['R6.1', 'R6.2', 'R7.1', 'R7.2', 'R8.1', 'R8.2'],
+  // RF12 (R6.2) is left off so MC1–MC3 sit together right after RF11, with the
+  // OPEN spot for the acoustic player's vocal mic before ACOUSTIC.
+  monitor2Slots: ['R6.1', 'R7.1', 'R7.2', 'R8.1', 'OPEN', 'R8.2'],
 };
 
 /**

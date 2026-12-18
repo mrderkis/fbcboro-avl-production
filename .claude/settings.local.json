@@ -23,7 +23,12 @@
       "Bash(git -c user.email=thederkis@gmail.com -c user.name=thederkis commit -m ' *)",
       "Bash(git tag *)",
       "Bash(git -c user.email=\"thederkis@gmail.com\" -c user.name=\"mrderkis\" commit --amend --no-edit --reset-author)",
-      "Bash(git fetch *)"
+      "Bash(git fetch *)",
+      "Bash(echo \"tserr=$\\(npx tsc --noEmit 2>&1)",
+      "Bash(grep -o 'data-poskey=\"RF4 - FRONTLINE\".\\\\{0,700\\\\}' plot2.html)",
+      "Bash(ps -o pid,ppid,etime,cmd -p 2690909)",
+      "Bash(curl -s --max-time 180 http://localhost:5099/stage-plot -o new.html)",
+      "Bash(python3 -)"
     ]
   }
 }

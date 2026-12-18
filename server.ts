@@ -17,7 +17,11 @@ import { receiverManager } from './src/lib/ssc';
 import { syncPCOToDataPool, fetchPlanItems } from './src/lib/pco';
 import type { PcoPlanItem } from './src/lib/pco';
 import * as pcoSync from './src/lib/pcoSyncService';
-import { describeSync, runScheduledSyncIfDue } from './src/lib/googleSheetSync';
+import { describeSync, isWithinSyncWindow, runScheduledSyncIfDue } from './src/lib/googleSheetSync';
+import { hourlyConsoleNames } from './src/lib/consoleNames/service';
+import { pushedListPlanItems } from './src/lib/displayPlan';
+import { SPECIAL_EVENTS_PATH, refreshSpecialEvents } from './src/lib/consoleNames/upcoming';
+import { existsSync } from 'fs';
 import { startPcoLogger }        from './src/lib/pcoApiLogger';
 import { setIo } from './src/lib/io-singleton';
 import { readStagePositions, writeStagePositions } from './src/lib/stage-positions';
@@ -111,7 +115,10 @@ function runPcoSync(io: IOServer, label: string): void {
 
       // Push fresh song-leader assignments and plan order to all connected
       // clients so they update without needing a browser refresh.
-      io.emit('pco:sync', { songAssignments: data.songAssignments ?? [], planItems });
+      // While a saved console-names list is on the consoles (e.g. the
+      // Christmas program), /monitor2 shows that list's plan order instead.
+      const shownItems = (await pushedListPlanItems()) ?? planItems;
+      io.emit('pco:sync', { songAssignments: data.songAssignments ?? [], planItems: shownItems });
 
       checkSceneAutoAdvance(io, data.planId).catch((err: unknown) => {
         console.warn('[Stage] Scene auto-advance error:', err instanceof Error ? err.message : err);
@@ -147,6 +154,16 @@ app.prepare().then(async () => {
   pcoSync.initialize().catch((err: unknown) => {
     console.error('[pcoSync] init failed:', err instanceof Error ? err.message : err);
   });
+
+  // Console names lists upcoming Special Events from special-events.json, which
+  // the hourly console-names job refreshes. Fetch it once at boot only if it
+  // has never been written, so the page isn't empty until the first hour.
+  if (!existsSync(SPECIAL_EVENTS_PATH)) {
+    setTimeout(() => {
+      refreshSpecialEvents().then((n) => console.log(`[console-names] ${n} special events`))
+        .catch((err: unknown) => console.error('[console-names] special events:', err instanceof Error ? err.message : err));
+    }, 30_000);
+  }
 
   // Send current hardware snapshot to a client the moment it connects
   // so they see real state immediately instead of waiting for the next UDP tick.
@@ -229,11 +246,22 @@ app.prepare().then(async () => {
 
   // ── Google Sheet sync: check every minute, fire on the hour if in window.
   //    Window: Mon–Sat 05:00–22:00; Sun 04:00–14:00 (handled in googleSheetSync).
+  //    Console names (the /console-names page) run right after, so in "sheet"
+  //    mode they pick up the names the sheet sync just wrote — even if that
+  //    sync failed.
   setInterval(() => {
-    runScheduledSyncIfDue().then((r) => {
+    const now = new Date();
+    runScheduledSyncIfDue(now).then((r) => {
       if (r) console.log(`[gsheet] hourly sync: ${describeSync(r)}`);
     }).catch((err: unknown) => {
       console.error('[gsheet] hourly sync failed:', err instanceof Error ? err.message : err);
+    }).finally(() => {
+      if (now.getMinutes() !== 0 || !isWithinSyncWindow(now)) return;
+      hourlyConsoleNames().then((msg) => {
+        if (msg) console.log(`[console-names] hourly: ${msg}`);
+      }).catch((err: unknown) => {
+        console.error('[console-names] hourly failed:', err instanceof Error ? err.message : err);
+      });
     });
   }, 60_000);
 

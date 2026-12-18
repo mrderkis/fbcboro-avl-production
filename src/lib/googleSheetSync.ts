@@ -37,6 +37,8 @@ import path from 'path';
 import { JWT } from 'google-auth-library';
 import type { DataPool, DataPoolMember, RosterMember } from './pco';
 import * as pcoSync from './pcoSyncService';
+import { readConsoleNames, readSavedLists } from './consoleNames/store';
+import { isPlaceholderName, resolveRxName } from './consoleNames/model';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -57,7 +59,7 @@ const DM7_NAME_COL = 'C';
 const DM7_VOCAL_FIRST_ROW = 50;
 const VOCAL_MIC_COUNT = 12;
 
-type GuitarRole = 'eg1' | 'eg2';
+export type GuitarRole = 'eg1' | 'eg2';
 const GUITAR_LABEL: Record<GuitarRole, string> = { eg1: 'EG1', eg2: 'EG2' };
 // Electric guitars come in as stereo pairs on DM7 ch 28–31 …
 const DM7_EG_ROWS = [
@@ -152,7 +154,7 @@ async function getAccessToken(): Promise<string> {
 
 // ─── Sheet I/O helpers ────────────────────────────────────────────────────────
 
-async function sheetsApi<T>(
+export async function sheetsApi<T>(
   spreadsheetId: string,
   method: 'GET' | 'POST',
   pathSuffix: string,
@@ -227,10 +229,10 @@ function formatInitials(member: Named): string {
 
 // ─── Band + extra-room rosters ────────────────────────────────────────────────
 
-type BandRole = 'keys' | 'nord' | 'bass' | 'acoustic' | 'eg1' | 'eg2' | 'drums';
+export type BandRole = 'keys' | 'nord' | 'bass' | 'acoustic' | 'eg1' | 'eg2' | 'drums';
 
 /** PCO Band position name → role. Whoever plays "Piano" is on the Nord. */
-const BAND_ROLE_PATTERNS: Record<BandRole, RegExp> = {
+export const BAND_ROLE_PATTERNS: Record<BandRole, RegExp> = {
   keys:     /^keys?\b/i,
   nord:     /^(nord|piano)\b/i,
   bass:     /^bass\b/i,
@@ -240,7 +242,7 @@ const BAND_ROLE_PATTERNS: Record<BandRole, RegExp> = {
   drums:    /^drums?\b/i,
 };
 
-function findBandMember(band: DataPoolMember[], role: BandRole): DataPoolMember | undefined {
+export function findBandMember(band: DataPoolMember[], role: BandRole): DataPoolMember | undefined {
   return band.find((m) => BAND_ROLE_PATTERNS[role].test(m.position.trim()));
 }
 
@@ -272,10 +274,61 @@ function rosterVocalists(members: RosterMember[]): RosterMember[] {
     });
 }
 
+// ─── Worship Center names from PCO ────────────────────────────────────────────
+
+export interface WorshipCenterNames {
+  /** DM7 input channel → name: EG pairs (28–31) and vocals (49–60, '' = unassigned). */
+  dm7: { ch: number; name: string }[];
+  /** QL5 stereo inputs: "ST IN 1"/"ST IN 2" → electric guitar name. */
+  ql5In: { id: string; name: string }[];
+  /** QL5 band IEM mixes "MIX 1"… "MIX 9" → player name ('' = nobody). */
+  ql5Out: { id: string; name: string }[];
+}
+
+/**
+ * Every Worship Center name that comes from the PCO roster. Used by both the
+ * Google Sheet sync and the server's console-names store, so the two always
+ * agree. Reads only the on-disk pool and the people cache — no PCO calls.
+ */
+export function computeWorshipCenterNames(pool: DataPool): WorshipCenterNames {
+  // Vocal channels, one per RF mic. Apps Script filtered to Vocalists + Band;
+  // data-pool.json is already that subset.
+  const vocalNames: string[] = new Array(VOCAL_MIC_COUNT).fill('');
+  for (const member of [...pool.vocalists, ...pool.band] as DataPoolMember[]) {
+    if (!member.micAssignment) continue;
+    const match = /^RF\s*(\d{1,2})\b/i.exec(member.micAssignment);
+    if (!match) continue;
+    const micNum = parseInt(match[1], 10);
+    if (micNum < 1 || micNum > VOCAL_MIC_COUNT) continue;
+    vocalNames[micNum - 1] = formatName(member);
+  }
+
+  // Electric guitars: the player's initials ("WK-EG L" on the DM7, "WK-EG" on
+  // the QL5), back to the position name when no one is scheduled.
+  const guitarName = (role: GuitarRole): string => {
+    const player = findBandMember(pool.band, role);
+    return player ? `${formatInitials(player)}-EG` : GUITAR_LABEL[role];
+  };
+
+  return {
+    dm7: [
+      ...DM7_EG_ROWS.map(({ role, row, side }) => ({ ch: row - 1, name: `${guitarName(role)} ${side}` })),
+      ...vocalNames.map((name, i) => ({ ch: DM7_VOCAL_FIRST_ROW - 1 + i, name })),
+    ],
+    // QL5_Inputs row 66 = ST IN 1, row 67 = ST IN 2.
+    ql5In: QL5_EG_ROWS.map(({ role, row }) => ({ id: `ST IN ${row - 65}`, name: guitarName(role) })),
+    // QL5_Mixes row r = MIX r-1.
+    ql5Out: QL5_MIX_ROWS.map(({ role, row }) => {
+      const player = findBandMember(pool.band, role);
+      return { id: `MIX ${row - 1}`, name: player ? formatName(player) : '' };
+    }),
+  };
+}
+
 // ─── Sync toggles ─────────────────────────────────────────────────────────────
 
 /** A1 range on a named tab, quoted so tab names with spaces work. */
-function a1(tab: string, range: string): string {
+export function a1(tab: string, range: string): string {
   return `'${tab.replace(/'/g, "''")}'!${range}`;
 }
 
@@ -382,46 +435,27 @@ export async function syncRosterToSheet(): Promise<SyncResult> {
 
   // ── WORSHIP CENTER — DM7_Inputs, QL5_Inputs, QL5_Mixes ──
   if (toggles.worshipCenter) {
+    const names = computeWorshipCenterNames(pool);
+
     // Vocal channels, one per RF mic. Unassigned mics are cleared; their color
     // (column E) turns Off by formula.
-    const vocalNames: string[] = new Array(VOCAL_MIC_COUNT).fill('');
-
-    // Apps Script filtered to Vocalists + Band teams; data-pool.json is already
-    // that subset (built by buildDataPool with VOCALIST_TEAM_ID + BAND_TEAM_ID).
-    const allMembers: DataPoolMember[] = [...pool.vocalists, ...pool.band];
-
-    for (const member of allMembers) {
-      if (!member.micAssignment) continue;
-      const match = /^RF\s*(\d{1,2})\b/i.exec(member.micAssignment);
-      if (!match) continue;
-      const micNum = parseInt(match[1], 10);
-      if (micNum < 1 || micNum > VOCAL_MIC_COUNT) continue;
-      vocalNames[micNum - 1] = formatName(member);
-    }
-
     const lastVocalRow = DM7_VOCAL_FIRST_ROW + VOCAL_MIC_COUNT - 1;
     queue(
       a1(DM7_TAB, `${DM7_NAME_COL}${DM7_VOCAL_FIRST_ROW}:${DM7_NAME_COL}${lastVocalRow}`),
-      vocalNames,
+      names.dm7.filter((c) => c.ch >= DM7_VOCAL_FIRST_ROW - 1).map((c) => c.name),
     );
-
-    // Electric guitars: the player's initials ("WK-EG L" on the DM7, "WK-EG" on
-    // the QL5), back to the position name when no one is scheduled.
-    const guitarName = (role: GuitarRole): string | null => {
-      const player = findBandMember(pool.band, role);
-      return player ? `${formatInitials(player)}-EG` : null;
-    };
-    for (const { role, row, side } of DM7_EG_ROWS) {
-      queue(a1(DM7_TAB, `${DM7_NAME_COL}${row}`), [`${guitarName(role) ?? GUITAR_LABEL[role]} ${side}`]);
+    // Electric guitars on the DM7 (sheet row = channel + 1) and the QL5.
+    for (const { ch, name } of names.dm7.filter((c) => c.ch < DM7_VOCAL_FIRST_ROW - 1)) {
+      queue(a1(DM7_TAB, `${DM7_NAME_COL}${ch + 1}`), [name]);
     }
-    for (const { role, row } of QL5_EG_ROWS) {
-      queue(a1(QL5_INPUTS_TAB, `${QL5_EG_COL}${row}`), [guitarName(role) ?? GUITAR_LABEL[role]]);
+    for (const { id, name } of names.ql5In) {
+      const row = QL5_EG_ROWS.find((r) => `ST IN ${r.row - 65}` === id)!.row;
+      queue(a1(QL5_INPUTS_TAB, `${QL5_EG_COL}${row}`), [name]);
     }
-
     // Band IEM mixes: named for whoever is on that instrument.
-    for (const { role, row } of QL5_MIX_ROWS) {
-      const player = findBandMember(pool.band, role);
-      queue(a1(QL5_MIXES_TAB, `${QL5_MIX_COL}${row}`), [player ? formatName(player) : '']);
+    for (const { id, name } of names.ql5Out) {
+      const row = parseInt(id.replace('MIX ', ''), 10) + 1;
+      queue(a1(QL5_MIXES_TAB, `${QL5_MIX_COL}${row}`), [name]);
     }
 
     data.push({ range: a1(syncTab, SYNC_STAMP_CELLS.worshipCenter), values: [[timestamp]] });
@@ -545,6 +579,27 @@ function normalizeRole(raw: string): string | null {
  * Returns {} (or the last cached value) when the sheet is unavailable. No throw.
  */
 export async function readReceiverRoles(): Promise<Record<string, ReceiverRole>> {
+  // When the production server owns the names (Console Names page set to
+  // "Server"), the receiver roster comes from its file, not the sheet.
+  try {
+    const doc = await readConsoleNames();
+    if (doc && doc.settings.primary === 'server') {
+      // When a saved list (e.g. "Christmas Presentation") was the last thing
+      // pushed, THAT is what's on the consoles and receivers — use its names,
+      // not This week's. Matched on the push stamp both records share.
+      const pushedAt = doc.lastPush?.list ? doc.lastPush.at : null;
+      const tables = (pushedAt && (await readSavedLists()).find(l => l.lastPush?.at === pushedAt)) || doc;
+      const out: Record<string, ReceiverRole> = {};
+      for (const r of tables.rx) {
+        const rfKey = normalizeRole(r.usual);
+        // A placeholder ("RF2", "AG") means nobody is on that mic — "NA" to the mic board.
+        const name = resolveRxName(tables, r);
+        if (rfKey) out[rfKey] = { rfKey, name: isPlaceholderName(name) ? 'NA' : name, initials: r.initials };
+      }
+      return out;
+    }
+  } catch { /* unreadable file — fall back to the sheet */ }
+
   if (rolesCache && Date.now() - rolesCache.ts < ROLES_TTL_MS) return rolesCache.data;
 
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;

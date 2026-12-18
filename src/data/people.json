@@ -1,6 +1,6 @@
 {
-  "lastUpdated": "2026-11-03T05:04:15.598Z",
-  "count": 970,
+  "lastUpdated": "2026-12-14T15:21:54.733Z",
+  "count": 974,
   "people": [
     {
       "id": "201468",
@@ -7208,7 +7208,7 @@
       "firstName": "Sean",
       "lastName": "Bear",
       "nickname": null,
-      "avatar": "https://avatars.planningcenteronline.com/uploads/initials/SB.png",
+      "avatar": "https://avatars.planningcenteronline.com/uploads/person/163183804-1738864207/avatar.5.png",
       "status": "active"
     },
     {
@@ -8730,6 +8730,42 @@
       "lastName": "Deal",
       "nickname": null,
       "avatar": "https://avatars.planningcenteronline.com/uploads/initials/WD.png",
+      "status": "active"
+    },
+    {
+      "id": "205042254",
+      "name": "Ella Willard",
+      "firstName": "Ella",
+      "lastName": "Willard",
+      "nickname": null,
+      "avatar": "https://avatars.planningcenteronline.com/uploads/initials/EW.png",
+      "status": "active"
+    },
+    {
+      "id": "206510232",
+      "name": "Brianna Hewitt",
+      "firstName": "Brianna",
+      "lastName": "Hewitt",
+      "nickname": null,
+      "avatar": "https://avatars.planningcenteronline.com/uploads/initials/BH.png",
+      "status": "active"
+    },
+    {
+      "id": "206644068",
+      "name": "Charlie Mathis",
+      "firstName": "Charlie",
+      "lastName": "Mathis",
+      "nickname": null,
+      "avatar": "https://avatars.planningcenteronline.com/uploads/initials/cm.png",
+      "status": "active"
+    },
+    {
+      "id": "206807771",
+      "name": "Jalen Beard",
+      "firstName": "Jalen",
+      "lastName": "Beard",
+      "nickname": null,
+      "avatar": "https://avatars.planningcenteronline.com/uploads/initials/JB.png",
       "status": "active"
     }
   ]

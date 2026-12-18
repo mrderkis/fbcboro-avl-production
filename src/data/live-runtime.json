@@ -1,5 +1,5 @@
 {
-  "currentPlanId": "92561279",
+  "currentPlanId": "92561281",
   "plans": {
     "88347592": {
       "planId": "88347592",
@@ -6815,7 +6815,7 @@
     },
     "92561279": {
       "planId": "92561279",
-      "title": "Untitled",
+      "title": "The Story of Jesus - Dr. John",
       "items": [
         {
           "id": "1244683610",
@@ -6917,13 +6917,6 @@
           "itemType": "header"
         },
         {
-          "id": "1244683804",
-          "title": "Bumper",
-          "allottedSecs": 50,
-          "header": "Message",
-          "itemType": "item"
-        },
-        {
           "id": "1244683814",
           "title": "Sermon",
           "allottedSecs": 1680,
@@ -6937,9 +6930,9 @@
           "itemType": "header"
         },
         {
-          "id": "1257410115",
-          "title": "Just As I Am",
-          "allottedSecs": 0,
+          "id": "1262436520",
+          "title": "I Love To Tell The Story",
+          "allottedSecs": 120,
           "header": "Commitment Song ",
           "itemType": "song"
         },
@@ -6952,7 +6945,7 @@
         {
           "id": "1244683866",
           "title": "John Waters",
-          "allottedSecs": 0,
+          "allottedSecs": 90,
           "header": "Presentation of Decisions",
           "itemType": "item"
         }
@@ -6977,10 +6970,9 @@
             "1244683717",
             "1257352242",
             "1244683799",
-            "1244683804",
             "1244683814",
             "1244683827",
-            "1257410115",
+            "1262436520",
             "1244683859",
             "1244683866"
           ]
@@ -7004,10 +6996,9 @@
             "1244683717",
             "1257352242",
             "1244683799",
-            "1244683804",
             "1244683814",
             "1244683827",
-            "1257410115",
+            "1262436520",
             "1244683859",
             "1244683866"
           ]
@@ -7032,18 +7023,554 @@
             "1244683717",
             "1257352242",
             "1244683799",
-            "1244683804",
             "1244683814",
             "1244683827",
-            "1257410115",
+            "1262436520",
             "1244683859",
             "1244683866"
           ]
         }
       ],
-      "runs": {},
-      "updatedAt": "2026-11-30T05:01:51.170Z",
+      "runs": {
+        "svc-0815": {
+          "actualStarts": {
+            "1244683633": "2026-12-06T13:15:00.506Z",
+            "1244683654": "2026-12-06T13:18:00.128Z",
+            "1244683753": "2026-12-06T13:21:42.718Z",
+            "1244683814": "2026-12-06T14:04:15.373Z",
+            "1244683866": "2026-12-06T14:16:25.615Z",
+            "1257352242": "2026-12-06T13:39:47.425Z",
+            "1257359997": "2026-12-06T13:18:38.454Z",
+            "1257360544": "2026-12-06T13:21:34.478Z",
+            "1257372576": "2026-12-06T13:32:19.503Z",
+            "1257381755": "2026-12-06T13:34:38.940Z",
+            "1257410115": "2026-12-06T14:14:03.221Z",
+            "1262436520": "2026-12-06T14:16:18.179Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-06T14:30:00.472Z"
+        },
+        "svc-0930": {
+          "actualStarts": {
+            "1244683633": "2026-12-06T14:30:16.134Z",
+            "1244683654": "2026-12-06T14:33:20.863Z",
+            "1244683753": "2026-12-06T14:40:34.951Z",
+            "1244683814": "2026-12-06T15:04:15.177Z",
+            "1244683866": "2026-12-06T15:46:19.394Z",
+            "1257352242": "2026-12-06T14:54:20.178Z",
+            "1257359997": "2026-12-06T14:33:39.009Z",
+            "1257360544": "2026-12-06T14:36:43.286Z",
+            "1257372576": "2026-12-06T14:46:52.206Z",
+            "1257381755": "2026-12-06T14:49:11.670Z",
+            "1262436520": "2026-12-06T15:31:58.779Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-06T15:46:20.597Z"
+        },
+        "svc-1100": {
+          "actualStarts": {
+            "1244683633": "2026-12-06T16:00:00.447Z",
+            "1244683654": "2026-12-06T16:04:51.048Z",
+            "1244683753": "2026-12-06T16:07:55.364Z",
+            "1244683814": "2026-12-06T16:35:28.720Z",
+            "1244683866": "2026-12-06T17:10:01.378Z",
+            "1256061971": "2026-12-06T16:07:23.563Z",
+            "1257352242": "2026-12-06T16:26:48.003Z",
+            "1257359997": "2026-12-06T16:07:25.884Z",
+            "1257360544": "2026-12-06T16:07:47.052Z",
+            "1257372576": "2026-12-06T16:19:20.032Z",
+            "1257381755": "2026-12-06T16:21:39.559Z",
+            "1262436520": "2026-12-06T17:04:11.717Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-06T17:10:28.527Z"
+        }
+      },
+      "updatedAt": "2026-12-06T17:10:28.538Z",
       "date": "2026-12-06T08:15:00Z"
+    },
+    "92561280": {
+      "planId": "92561280",
+      "title": "- Dr. John",
+      "items": [
+        {
+          "id": "1244683625",
+          "title": "Announcements",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683649",
+          "title": "Announcement Video",
+          "allottedSecs": 106,
+          "header": "Announcements",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683688",
+          "title": "Pastor Greeting and Welcome",
+          "allottedSecs": 90,
+          "header": "Announcements",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683734",
+          "title": "Congregational Praise",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257407226",
+          "title": "O Come All Ye Faithful",
+          "allottedSecs": 190,
+          "header": "Congregational Praise",
+          "itemType": "song"
+        },
+        {
+          "id": "1257402725",
+          "title": "We Love You, Lord",
+          "allottedSecs": 237,
+          "header": "Congregational Praise",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683829",
+          "title": "Congregational Prayer Time",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683844",
+          "title": "Pastor Led Prayer Time",
+          "allottedSecs": 240,
+          "header": "Congregational Prayer Time",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683874",
+          "title": "Congregational Singing",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257401604",
+          "title": "What He's Done",
+          "allottedSecs": 264,
+          "header": "Congregational Singing",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683781",
+          "title": "Choir Song",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257350569",
+          "title": "Go Tell It (This Is Amazing Grace)",
+          "allottedSecs": 230,
+          "header": "Choir Song",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683910",
+          "title": "Message",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683926",
+          "title": "Sermon",
+          "allottedSecs": 1680,
+          "header": "Message",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683956",
+          "title": "Commitment Song ",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257412185",
+          "title": "Turn Your Eyes Upon Jesus",
+          "allottedSecs": 0,
+          "header": "Commitment Song ",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683969",
+          "title": "Presentation of Decisions",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683977",
+          "title": "John Waters",
+          "allottedSecs": 0,
+          "header": "Presentation of Decisions",
+          "itemType": "item"
+        },
+        {
+          "id": "1261224075",
+          "title": "Budget Vote",
+          "allottedSecs": 0,
+          "header": "Presentation of Decisions",
+          "itemType": "item"
+        }
+      ],
+      "services": [
+        {
+          "id": "svc-0815",
+          "label": "8:15 AM",
+          "scheduledStartIso": "2026-12-13T13:15:00Z",
+          "itemIds": [
+            "1244683625",
+            "1244683649",
+            "1244683688",
+            "1244683734",
+            "1257407226",
+            "1257402725",
+            "1244683829",
+            "1244683844",
+            "1244683874",
+            "1257401604",
+            "1244683781",
+            "1257350569",
+            "1244683910",
+            "1244683926",
+            "1244683956",
+            "1257412185",
+            "1244683969",
+            "1244683977",
+            "1261224075"
+          ]
+        },
+        {
+          "id": "svc-0930",
+          "label": "9:30 AM",
+          "scheduledStartIso": "2026-12-13T14:30:00Z",
+          "itemIds": [
+            "1244683625",
+            "1244683649",
+            "1244683688",
+            "1244683734",
+            "1257407226",
+            "1257402725",
+            "1244683829",
+            "1244683844",
+            "1244683874",
+            "1257401604",
+            "1244683781",
+            "1257350569",
+            "1244683910",
+            "1244683926",
+            "1244683956",
+            "1257412185",
+            "1244683969",
+            "1244683977",
+            "1261224075"
+          ]
+        },
+        {
+          "id": "svc-1100",
+          "label": "11:00 AM",
+          "scheduledStartIso": "2026-12-13T16:00:00Z",
+          "itemIds": [
+            "1244683625",
+            "1244683649",
+            "1244683688",
+            "1244683734",
+            "1257407226",
+            "1257402725",
+            "1244683829",
+            "1244683844",
+            "1244683874",
+            "1257401604",
+            "1244683781",
+            "1257350569",
+            "1244683910",
+            "1244683926",
+            "1244683956",
+            "1257412185",
+            "1244683969",
+            "1244683977",
+            "1261224075"
+          ]
+        }
+      ],
+      "runs": {
+        "svc-0815": {
+          "actualStarts": {
+            "1244683649": "2026-12-13T13:15:00.480Z",
+            "1244683688": "2026-12-13T13:16:46.977Z",
+            "1244683844": "2026-12-13T13:24:53.673Z",
+            "1244683926": "2026-12-13T13:37:24.348Z",
+            "1244683977": "2026-12-13T14:30:00.399Z",
+            "1257350569": "2026-12-13T13:33:32.277Z",
+            "1257401604": "2026-12-13T13:29:11.885Z",
+            "1257402725": "2026-12-13T13:21:19.707Z",
+            "1257407226": "2026-12-13T13:18:19.530Z",
+            "1257412185": "2026-12-13T14:02:23.159Z",
+            "1261224075": "2026-12-13T14:31:45.868Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-13T14:33:21.247Z"
+        },
+        "svc-0930": {
+          "actualStarts": {
+            "1244683649": "2026-12-13T14:30:05.151Z",
+            "1244683688": "2026-12-13T14:36:21.420Z",
+            "1244683844": "2026-12-13T14:43:53.634Z",
+            "1244683926": "2026-12-13T14:53:08.525Z",
+            "1244683977": "2026-12-13T15:37:27.182Z",
+            "1257350569": "2026-12-13T14:49:16.497Z",
+            "1257401604": "2026-12-13T14:44:56.099Z",
+            "1257402725": "2026-12-13T14:43:52.621Z",
+            "1257407226": "2026-12-13T14:39:56.201Z",
+            "1257412185": "2026-12-13T15:22:43.970Z",
+            "1261224075": "2026-12-13T15:37:27.965Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-13T15:37:28.743Z"
+        },
+        "svc-1100": {
+          "actualStarts": {
+            "1244683649": "2026-12-13T16:00:00.474Z",
+            "1244683688": "2026-12-13T16:01:45.261Z",
+            "1244683844": "2026-12-13T16:09:56.084Z",
+            "1244683926": "2026-12-13T16:23:01.822Z",
+            "1244683977": "2026-12-13T17:44:57.118Z",
+            "1257350569": "2026-12-13T16:19:09.148Z",
+            "1257401604": "2026-12-13T16:14:48.755Z",
+            "1257402725": "2026-12-13T16:06:22.460Z",
+            "1257407226": "2026-12-13T16:03:22.287Z",
+            "1257412185": "2026-12-13T16:53:13.974Z",
+            "1261224075": "2026-12-13T17:59:42.350Z"
+          },
+          "skippedIds": [],
+          "endedAtIso": "2026-12-13T19:01:08.549Z"
+        }
+      },
+      "updatedAt": "2026-12-13T19:01:08.823Z",
+      "date": "2026-12-13T08:15:00Z"
+    },
+    "92561281": {
+      "planId": "92561281",
+      "title": "Untitled",
+      "items": [
+        {
+          "id": "1244683624",
+          "title": "Announcements",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683646",
+          "title": "Announcement Video",
+          "allottedSecs": 120,
+          "header": "Announcements",
+          "itemType": "item"
+        },
+        {
+          "id": "1262663106",
+          "title": "Baptism",
+          "allottedSecs": 180,
+          "header": "Announcements",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683695",
+          "title": "Congregational Praise",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257350971",
+          "title": "Christmas Angels Medley",
+          "allottedSecs": 302,
+          "header": "Congregational Praise",
+          "itemType": "song"
+        },
+        {
+          "id": "1257400316",
+          "title": "Behold Him",
+          "allottedSecs": 305,
+          "header": "Congregational Praise",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683733",
+          "title": "Choir Song",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257354982",
+          "title": "King of Glory, King of Love",
+          "allottedSecs": 240,
+          "header": "Choir Song",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683760",
+          "title": "Congregational Prayer Time",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683768",
+          "title": "Pastor Led Prayer Time",
+          "allottedSecs": 240,
+          "header": "Congregational Prayer Time",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683790",
+          "title": "Congregational Singing",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1262725147",
+          "title": "Holy Forever / Who Else",
+          "allottedSecs": 428,
+          "header": "Congregational Singing",
+          "itemType": "song"
+        },
+        {
+          "id": "1257345045",
+          "title": "Holy Forever",
+          "allottedSecs": 428,
+          "header": "Congregational Singing",
+          "itemType": "song"
+        },
+        {
+          "id": "1257346143",
+          "title": "Who Else",
+          "allottedSecs": 309,
+          "header": "Congregational Singing",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683819",
+          "title": "Message",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683838",
+          "title": "Sermon",
+          "allottedSecs": 1680,
+          "header": "Message",
+          "itemType": "item"
+        },
+        {
+          "id": "1244683863",
+          "title": "Commitment Song ",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1257411596",
+          "title": "I Need Thee Every Hour",
+          "allottedSecs": 0,
+          "header": "Commitment Song ",
+          "itemType": "song"
+        },
+        {
+          "id": "1244683888",
+          "title": "Presentation of Decisions",
+          "allottedSecs": 0,
+          "itemType": "header"
+        },
+        {
+          "id": "1244683895",
+          "title": "John Waters",
+          "allottedSecs": 0,
+          "header": "Presentation of Decisions",
+          "itemType": "item"
+        }
+      ],
+      "services": [
+        {
+          "id": "svc-0815",
+          "label": "8:15 AM",
+          "scheduledStartIso": "2026-12-20T13:15:00Z",
+          "itemIds": [
+            "1244683624",
+            "1244683646",
+            "1262663106",
+            "1244683695",
+            "1257350971",
+            "1257400316",
+            "1244683733",
+            "1257354982",
+            "1244683760",
+            "1244683768",
+            "1244683790",
+            "1262725147",
+            "1244683819",
+            "1244683838",
+            "1244683863",
+            "1257411596",
+            "1244683888",
+            "1244683895"
+          ]
+        },
+        {
+          "id": "svc-0930",
+          "label": "9:30 AM",
+          "scheduledStartIso": "2026-12-20T14:30:00Z",
+          "itemIds": [
+            "1244683624",
+            "1244683646",
+            "1262663106",
+            "1244683695",
+            "1257350971",
+            "1257400316",
+            "1244683733",
+            "1257354982",
+            "1244683760",
+            "1244683768",
+            "1244683790",
+            "1262725147",
+            "1244683819",
+            "1244683838",
+            "1244683863",
+            "1257411596",
+            "1244683888",
+            "1244683895"
+          ]
+        },
+        {
+          "id": "svc-1100",
+          "label": "11:00 AM",
+          "scheduledStartIso": "2026-12-20T16:00:00Z",
+          "itemIds": [
+            "1244683624",
+            "1244683646",
+            "1244683695",
+            "1257350971",
+            "1257400316",
+            "1244683733",
+            "1257354982",
+            "1244683760",
+            "1244683768",
+            "1244683790",
+            "1262725147",
+            "1244683819",
+            "1244683838",
+            "1244683863",
+            "1257411596",
+            "1244683888",
+            "1244683895"
+          ]
+        }
+      ],
+      "runs": {},
+      "updatedAt": "2026-12-16T15:35:39.965Z",
+      "date": "2026-12-20T08:15:00Z"
     },
     "dummy-0607": {
       "planId": "dummy-0607",
@@ -7729,7 +8256,7 @@
         }
       ],
       "runs": {},
-      "updatedAt": "2026-11-18T18:12:44.879Z"
+      "updatedAt": "2026-12-13T09:40:19.818Z"
     }
   }
 }

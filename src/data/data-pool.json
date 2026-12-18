@@ -1,111 +1,110 @@
 {
-  "planId": "92561279",
+  "planId": "92561281",
   "planTitle": "Untitled",
-  "planDate": "2026-12-06T08:15:00Z",
-  "lastSynced": "2026-12-02T15:21:28.854Z",
+  "planDate": "2026-12-20T08:15:00Z",
+  "lastSynced": "2026-12-18T19:56:20.794Z",
   "vocalists": [
     {
-      "id": "1373806667",
+      "id": "1373806718",
       "personId": "108703629",
       "name": "Jeff Brazell",
       "nickname": "JEFF",
       "team": "Vocalists",
       "position": "RF1 - FRONTLINE",
       "micAssignment": "RF1",
-      "status": "U"
+      "status": "C"
     },
     {
-      "id": "1396124195",
-      "personId": "132776568",
-      "name": "Mariah Voiselle",
+      "id": "1402150074",
+      "personId": "104867537",
+      "name": "Jeanie Jewell",
+      "nickname": "JEANIE",
       "team": "Vocalists",
       "position": "RF10 - 8:15 BGV - ALTO",
       "micAssignment": "RF10",
       "status": "C"
     },
     {
-      "id": "1396124846",
-      "personId": "5863877",
-      "name": "Allen Hackle",
-      "nickname": "ALLEN",
+      "id": "1402151565",
+      "personId": "5863857",
+      "name": "Bo Fennell",
+      "nickname": "BO",
       "team": "Vocalists",
       "position": "RF11 - 8:15 BGV - TENOR/BASS",
       "micAssignment": "RF11",
       "status": "C"
     },
     {
-      "id": "1396117425",
-      "personId": "167313223",
-      "name": "Colin Steward",
-      "nickname": "COLIN S",
+      "id": "1398579198",
+      "personId": "121782231",
+      "name": "Caitlin Sammons",
       "team": "Vocalists",
       "position": "RF2 - FRONTLINE",
       "micAssignment": "RF2",
       "status": "C"
     },
     {
-      "id": "1396117804",
-      "personId": "57296643",
-      "name": "Hannah Hancock",
+      "id": "1402478614",
+      "personId": "82852465",
+      "name": "Jordan Mathis",
+      "nickname": "JORDAN",
       "team": "Vocalists",
       "position": "RF3 - FRONTLINE",
       "micAssignment": "RF3",
       "status": "C"
     },
     {
-      "id": "1396118275",
-      "personId": "6468882",
-      "name": "Olivia Riner",
-      "nickname": "OLIVIA R",
+      "id": "1402147770",
+      "personId": "163183804",
+      "name": "Sean Bear",
       "team": "Vocalists",
       "position": "RF4 - FRONTLINE",
       "micAssignment": "RF4",
       "status": "C"
     },
     {
-      "id": "1396213278",
-      "personId": "120856798",
-      "name": "Laura Collins",
-      "nickname": "LAURA C",
+      "id": "1402148447",
+      "personId": "5863793",
+      "name": "Melanie Braddy",
+      "nickname": "MEL",
       "team": "Vocalists",
       "position": "RF5 - BGV - SOPRANO",
       "micAssignment": "RF5",
-      "status": "U"
+      "status": "C"
     },
     {
-      "id": "1396120670",
-      "personId": "104867537",
-      "name": "Jeanie Jewell",
-      "nickname": "JEANIE",
+      "id": "1402149075",
+      "personId": "132776568",
+      "name": "Mariah Voiselle",
       "team": "Vocalists",
       "position": "RF6 - BGV - ALTO",
       "micAssignment": "RF6",
       "status": "C"
     },
     {
-      "id": "1396121716",
-      "personId": "163183804",
-      "name": "Sean Bear",
+      "id": "1402479113",
+      "personId": "5863999",
+      "name": "Alan Tyson",
+      "nickname": "ALAN T",
       "team": "Vocalists",
       "position": "RF7 - BGV - TENOR",
       "micAssignment": "RF7",
       "status": "C"
     },
     {
-      "id": "1396122563",
-      "personId": "120079551",
-      "name": "Bill Crawford",
-      "nickname": "BILL C",
+      "id": "1403647526",
+      "personId": "5863945",
+      "name": "Ron Price",
+      "nickname": "RON P",
       "team": "Vocalists",
       "position": "RF8 - BGV - BASS",
       "micAssignment": "RF8",
       "status": "C"
     },
     {
-      "id": "1396123415",
-      "personId": "5863917",
-      "name": "Marlene McAlhany",
-      "nickname": "MARLENE",
+      "id": "1403069115",
+      "personId": "5864015",
+      "name": "Malinda Maness",
       "team": "Vocalists",
       "position": "RF9 - 8:15 BGV - SOPRANO",
       "micAssignment": "RF9",
@@ -114,35 +113,36 @@
   ],
   "band": [
     {
-      "id": "1396128443",
-      "personId": "167313223",
-      "name": "Colin Steward",
-      "nickname": "COLIN S",
+      "id": "1398576787",
+      "personId": "189813476",
+      "name": "Cade Patterson",
+      "nickname": "CADE P",
       "team": "Band",
       "position": "Acoustic",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1396126760",
+      "id": "1398576900",
       "personId": "4579704",
       "name": "Paul Reaves",
       "team": "Band",
       "position": "Bass Guitar",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     },
     {
-      "id": "1396419625",
-      "personId": "139289689",
-      "name": "Josh Berry",
+      "id": "1402675105",
+      "personId": "189803540",
+      "name": "Lewis Adkins",
+      "nickname": "LEWIS A",
       "team": "Band",
       "position": "Drums",
       "micAssignment": null,
       "status": "C"
     },
     {
-      "id": "1396127584",
+      "id": "1398577145",
       "personId": "199306078",
       "name": "Wes Keene",
       "team": "Band",
@@ -151,32 +151,33 @@
       "status": "C"
     },
     {
-      "id": "1396127810",
+      "id": "1398577357",
       "personId": "143773834",
       "name": "Riley Loyd",
       "nickname": "RILEY L",
       "team": "Band",
       "position": "EG2",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     },
     {
-      "id": "1396128090",
-      "personId": "120445706",
-      "name": "Reese Hancock",
+      "id": "1398577776",
+      "personId": "199337427",
+      "name": "Emily (the Younger) Hight",
+      "nickname": "EMILY H",
       "team": "Band",
       "position": "Keys",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     },
     {
-      "id": "1396128210",
-      "personId": "8230386",
-      "name": "Paige Sutcliff",
+      "id": "1398578654",
+      "personId": "4878018",
+      "name": "Karla Rocker",
       "team": "Band",
       "position": "Piano",
       "micAssignment": null,
-      "status": "U"
+      "status": "C"
     }
   ],
   "additionalSeating": [],
@@ -239,5 +240,39 @@
       }
     ]
   },
-  "songAssignments": []
+  "songAssignments": [
+    {
+      "song": "Christmas Angels Medley",
+      "leader": "Jeff",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Jeff",
+          "role": "Lead"
+        }
+      ]
+    },
+    {
+      "song": "Behold Him",
+      "leader": "Jeff",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Jeff",
+          "role": "Lead"
+        }
+      ]
+    },
+    {
+      "song": "Holy Forever / Who Else",
+      "leader": "Jordan",
+      "role": "Lead",
+      "leaders": [
+        {
+          "name": "Jordan",
+          "role": "Lead"
+        }
+      ]
+    }
+  ]
 }

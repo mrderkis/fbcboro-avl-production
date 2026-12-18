@@ -1,166 +1,224 @@
 {
-  "writtenAt": "2026-12-02T15:21:56.342Z",
+  "writtenAt": "2026-12-18T19:59:32.110Z",
   "plans": [
     {
-      "id": "92561279",
-      "date": "December 6, 2026",
-      "startTime": "2026-12-06T13:15:00Z",
+      "id": "92561281",
+      "date": "December 20, 2026",
+      "startTime": "2026-12-20T13:15:00Z",
       "title": "Regular Service",
       "series": "",
       "isComplete": false,
       "items": [
         {
-          "id": "1244683633",
+          "id": "1244683646",
           "title": "Announcement Video",
           "type": "item"
         },
         {
-          "id": "1244683654",
-          "title": "Pastor Greeting and Welcome",
-          "type": "item",
-          "songLeader": "John Waters"
-        },
-        {
-          "id": "1256061971",
+          "id": "1262663106",
           "title": "Baptism",
           "type": "item"
         },
         {
-          "id": "1257359997",
-          "title": "Hark The Herald Angels Sing",
+          "id": "1257350971",
+          "title": "Christmas Angels Medley",
+          "type": "song",
+          "songLeader": "Jeff",
+          "songLeaderRole": "Lead"
+        },
+        {
+          "id": "1257400316",
+          "title": "Behold Him",
+          "type": "song",
+          "songLeader": "Jeff",
+          "songLeaderRole": "Lead"
+        },
+        {
+          "id": "1257354982",
+          "title": "King of Glory, King of Love",
           "type": "song"
         },
         {
-          "id": "1257360544",
-          "title": "How Great Is Our God",
-          "type": "song"
-        },
-        {
-          "id": "1244683753",
+          "id": "1244683768",
           "title": "Pastor Led Prayer Time",
           "type": "item",
           "songLeader": "John Waters"
         },
         {
-          "id": "1257372576",
-          "title": "Emmanuel",
+          "id": "1262725147",
+          "title": "Holy Forever / Who Else",
+          "type": "song",
+          "songLeader": "Jordan",
+          "songLeaderRole": "Lead"
+        },
+        {
+          "id": "1257345045",
+          "title": "Holy Forever",
           "type": "song"
         },
         {
-          "id": "1257381755",
-          "title": "Living Hope",
+          "id": "1257346143",
+          "title": "Who Else",
           "type": "song"
         },
         {
-          "id": "1257352242",
-          "title": "Born a King",
-          "type": "song"
-        },
-        {
-          "id": "1244683804",
-          "title": "Bumper",
-          "type": "item"
-        },
-        {
-          "id": "1244683814",
+          "id": "1244683838",
           "title": "Sermon",
           "type": "item",
           "songLeader": "John Waters"
         },
         {
-          "id": "1257410115",
-          "title": "Just As I Am",
+          "id": "1257411596",
+          "title": "I Need Thee Every Hour",
           "type": "song"
         },
         {
-          "id": "1244683866",
+          "id": "1244683895",
           "title": "John Waters",
           "type": "item",
           "songLeader": "John Waters"
         }
       ],
-      "declined": [],
-      "blockouts": [],
+      "declined": [
+        {
+          "id": "1378445869",
+          "name": "Amanda Starling",
+          "position": "Director",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1398579281",
+          "name": "Hannah Hancock",
+          "position": "RF3 - FRONTLINE",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1402149426",
+          "name": "Kerry Gladin",
+          "position": "RF7 - BGV - TENOR",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1402149778",
+          "name": "Bill Crawford",
+          "position": "RF8 - BGV - BASS",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1402149934",
+          "name": "Mandy Fortune",
+          "position": "RF9 - 8:15 BGV - SOPRANO",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1403051215",
+          "name": "Hope Jenkins",
+          "position": "RF9 - 8:15 BGV - SOPRANO",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1403390359",
+          "name": "Konnor Morrow",
+          "position": "CAM 4",
+          "status": "D",
+          "notificationsSent": true
+        }
+      ],
+      "blockouts": [
+        "Allen \"ALLEN\" Hackle",
+        "Caleb Lightsey",
+        "Jay Reddick",
+        "Jordan Fuller",
+        "Makensie Carpenter",
+        "Nancy \"NANCY S\" Smith",
+        "Stanley Mullis"
+      ],
       "teams": {
         "vocalists": {
           "id": "6390329",
           "name": "Vocalists",
           "members": [
             {
-              "id": "1373806667",
+              "id": "1373806718",
               "name": "Jeff Brazell",
               "position": "RF1 - FRONTLINE",
-              "status": "U",
+              "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396117425",
-              "name": "Colin Steward",
+              "id": "1398579198",
+              "name": "Caitlin Sammons",
               "position": "RF2 - FRONTLINE",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396117804",
-              "name": "Hannah Hancock",
-              "position": "RF3 - FRONTLINE",
-              "status": "C",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396118275",
-              "name": "Olivia Riner",
+              "id": "1402147770",
+              "name": "Sean Bear",
               "position": "RF4 - FRONTLINE",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396120670",
-              "name": "Jeanie Jewell",
+              "id": "1402148447",
+              "name": "Melanie Braddy",
+              "position": "RF5 - BGV - SOPRANO",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1402149075",
+              "name": "Mariah Voiselle",
               "position": "RF6 - BGV - ALTO",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396121716",
-              "name": "Sean Bear",
-              "position": "RF7 - BGV - TENOR",
-              "status": "C",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396122563",
-              "name": "Bill Crawford",
-              "position": "RF8 - BGV - BASS",
-              "status": "C",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396123415",
-              "name": "Marlene McAlhany",
-              "position": "RF9 - 8:15 BGV - SOPRANO",
-              "status": "C",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396124195",
-              "name": "Mariah Voiselle",
+              "id": "1402150074",
+              "name": "Jeanie Jewell",
               "position": "RF10 - 8:15 BGV - ALTO",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396124846",
-              "name": "Allen Hackle",
+              "id": "1402151565",
+              "name": "Bo Fennell",
               "position": "RF11 - 8:15 BGV - TENOR/BASS",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396213278",
-              "name": "Laura Collins",
-              "position": "RF5 - BGV - SOPRANO",
-              "status": "U",
+              "id": "1402478614",
+              "name": "Jordan Mathis",
+              "position": "RF3 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1402479113",
+              "name": "Alan Tyson",
+              "position": "RF7 - BGV - TENOR",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403069115",
+              "name": "Malinda Maness",
+              "position": "RF9 - 8:15 BGV - SOPRANO",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403647526",
+              "name": "Ron Price",
+              "position": "RF8 - BGV - BASS",
+              "status": "C",
               "notificationsSent": true
             }
           ],
@@ -171,50 +229,50 @@
           "name": "Rhythm",
           "members": [
             {
-              "id": "1396126760",
-              "name": "Paul Reaves",
-              "position": "Bass Guitar",
-              "status": "U",
+              "id": "1398576787",
+              "name": "Cade Patterson",
+              "position": "Acoustic",
+              "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396127584",
+              "id": "1398576900",
+              "name": "Paul Reaves",
+              "position": "Bass Guitar",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398577145",
               "name": "Wes Keene",
               "position": "EG1",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396127810",
+              "id": "1398577357",
               "name": "Riley Loyd",
               "position": "EG2",
-              "status": "U",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396128090",
-              "name": "Reese Hancock",
-              "position": "Keys",
-              "status": "U",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396128210",
-              "name": "Paige Sutcliff",
-              "position": "Piano",
-              "status": "U",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396128443",
-              "name": "Colin Steward",
-              "position": "Acoustic",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396419625",
-              "name": "Josh Berry",
+              "id": "1398577776",
+              "name": "Emily (the Younger) Hight",
+              "position": "Keys",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398578654",
+              "name": "Karla Rocker",
+              "position": "Piano",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1402675105",
+              "name": "Lewis Adkins",
               "position": "Drums",
               "status": "C",
               "notificationsSent": true
@@ -227,58 +285,65 @@
           "name": "Tech",
           "members": [
             {
-              "id": "1373806684",
+              "id": "1373806758",
               "name": "Derrick Mathis",
               "position": "Media Staff",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1373806734",
+              "id": "1373806808",
               "name": "Trip McAlhany",
               "position": "Media Staff",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1378446758",
+              "id": "1378445862",
               "name": "James Lester",
               "position": "LD",
               "status": "U",
               "notificationsSent": true
             },
             {
-              "id": "1378446799",
-              "name": "Ed Sutcliff",
-              "position": "Director",
+              "id": "1378445872",
+              "name": "Andrew Reaves",
+              "position": "PTZ OP",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1378446822",
+              "id": "1378445877",
+              "name": "Tommy Jordan",
+              "position": "CAM 3",
+              "status": "U",
+              "notificationsSent": true
+            },
+            {
+              "id": "1378445887",
               "name": "Todd von Waldner",
               "position": "AFV",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1395168614",
-              "name": "Parker Satterwhite",
+              "id": "1396838416",
+              "name": "Harley McCumber",
               "position": "FOH",
-              "status": "U",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396037019",
-              "name": "Konnor Morrow",
-              "position": "CAM 3",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1396037115",
-              "name": "Tommy Jordan",
-              "position": "CAM 4",
+              "id": "1401257545",
+              "name": "Robert Sammons",
+              "position": "CG1",
+              "status": "U",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403390239",
+              "name": "Kelli Howard",
+              "position": "Director",
               "status": "U",
               "notificationsSent": true
             }
@@ -290,37 +355,30 @@
           "name": "Orchestra",
           "members": [
             {
-              "id": "1374962650",
+              "id": "1374962655",
               "name": "Justin Fullem",
               "position": "Clarinet",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1382982398",
+              "id": "1382982406",
               "name": "Hank Carter",
               "position": "Trombone",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1386553312",
+              "id": "1386553322",
               "name": "Miken Jones",
               "position": "Clarinet",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1394871021",
+              "id": "1394871027",
               "name": "Ryan Carter",
               "position": "Trumpet",
-              "status": "C",
-              "notificationsSent": true
-            },
-            {
-              "id": "1396146407",
-              "name": "Shawnee Waters",
-              "position": "Alto Sax",
               "status": "C",
               "notificationsSent": true
             }
@@ -342,78 +400,101 @@
       }
     },
     {
-      "id": "92561280",
-      "date": "December 13, 2026",
-      "startTime": "2026-12-13T13:15:00Z",
+      "id": "92561282",
+      "date": "December 27, 2026",
+      "startTime": "2026-12-27T15:00:00Z",
       "title": "Regular Service",
       "series": "",
       "isComplete": false,
       "items": [
         {
-          "id": "1244683649",
+          "id": "1244683636",
           "title": "Announcement Video",
           "type": "item"
         },
         {
-          "id": "1244683688",
+          "id": "1244683655",
           "title": "Pastor Greeting and Welcome",
           "type": "item",
           "songLeader": "John Waters"
         },
         {
-          "id": "1257407226",
-          "title": "O Come All Ye Faithful",
+          "id": "1257412705",
+          "title": "Joy To The World",
           "type": "song"
         },
         {
-          "id": "1257402725",
-          "title": "We Love You, Lord",
+          "id": "1257348163",
+          "title": "He Is",
           "type": "song"
         },
         {
-          "id": "1244683844",
+          "id": "1244683757",
           "title": "Pastor Led Prayer Time",
           "type": "item",
           "songLeader": "John Waters"
         },
         {
-          "id": "1257401604",
-          "title": "What He's Done",
+          "id": "1257370977",
+          "title": "King Of Kings",
           "type": "song"
         },
         {
-          "id": "1257350569",
-          "title": "Go Tell It (This Is Amazing Grace)",
+          "id": "1267063555",
+          "title": "Emmanuel",
           "type": "song"
         },
         {
-          "id": "1244683917",
-          "title": "Bumper",
-          "type": "item"
-        },
-        {
-          "id": "1244683926",
+          "id": "1244683890",
           "title": "Sermon",
           "type": "item",
           "songLeader": "John Waters"
         },
         {
-          "id": "1257412185",
-          "title": "Turn Your Eyes Upon Jesus",
-          "type": "song"
+          "id": "1244683905",
+          "title": "'Tis So Sweet To Trust In Jesus",
+          "type": "song",
+          "songLeader": "Jeff \"JEFF\" Brazell"
         },
         {
-          "id": "1244683977",
+          "id": "1244683915",
           "title": "John Waters",
           "type": "item",
           "songLeader": "John Waters"
         }
       ],
-      "declined": [],
+      "declined": [
+        {
+          "id": "1378446362",
+          "name": "Ed Sutcliff",
+          "position": "CAM 3",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1398585785",
+          "name": "Paul Reaves",
+          "position": "Bass Guitar",
+          "status": "D",
+          "notificationsSent": true
+        },
+        {
+          "id": "1398587073",
+          "name": "Paige Sutcliff",
+          "position": "Piano",
+          "status": "D",
+          "notificationsSent": true
+        }
+      ],
       "blockouts": [
-        "Brett Sterner",
+        "Allen \"ALLEN\" Hackle",
+        "Bo \"BO\" Fennell",
+        "Caleb Lightsey",
+        "Ed Sutcliff",
         "Emily \"EMILY H\" (the Younger) Hight",
-        "Jay Reddick"
+        "Jordan Fuller",
+        "Makensie Carpenter",
+        "Sean Bear"
       ],
       "teams": {
         "vocalists": {
@@ -421,7 +502,520 @@
           "name": "Vocalists",
           "members": [
             {
-              "id": "1373807014",
+              "id": "1373806766",
+              "name": "Jeff Brazell",
+              "position": "RF1 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398580473",
+              "name": "Lauren Brazell",
+              "position": "RF3 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403643168",
+              "name": "Natalie von Waldner",
+              "position": "RF2 - FRONTLINE",
+              "status": "U",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403643512",
+              "name": "Mandy Fortune",
+              "position": "RF5 - BGV - SOPRANO",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403643702",
+              "name": "Nancy Smith",
+              "position": "RF6 - BGV - ALTO",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403643969",
+              "name": "Kerry Gladin",
+              "position": "RF7 - BGV - TENOR",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403644255",
+              "name": "Ron Price",
+              "position": "RF8 - BGV - BASS",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403654310",
+              "name": "Alan Tyson",
+              "position": "RF4 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            }
+          ],
+          "isEmpty": false
+        },
+        "rhythm": {
+          "id": "2464005",
+          "name": "Rhythm",
+          "members": [
+            {
+              "id": "1398585591",
+              "name": "Wes Keene",
+              "position": "Acoustic",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398586214",
+              "name": "Frank Fortune",
+              "position": "EG1",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398586416",
+              "name": "Riley Loyd",
+              "position": "EG2",
+              "status": "U",
+              "notificationsSent": true
+            },
+            {
+              "id": "1398586851",
+              "name": "Makensie Carpenter",
+              "position": "Keys",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1402675769",
+              "name": "Alex Cheek",
+              "position": "Drums",
+              "status": "U",
+              "notificationsSent": true
+            },
+            {
+              "id": "1402833853",
+              "name": "Miken Jones",
+              "position": "Bass Guitar",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403896809",
+              "name": "Karla Rocker",
+              "position": "Piano",
+              "status": "U",
+              "notificationsSent": true
+            }
+          ],
+          "isEmpty": false
+        },
+        "tech": {
+          "id": "71878",
+          "name": "Tech",
+          "members": [
+            {
+              "id": "1373806790",
+              "name": "Derrick Mathis",
+              "position": "Media Staff",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1373806813",
+              "name": "Trip McAlhany",
+              "position": "Media Staff",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1378446356",
+              "name": "James Lester",
+              "position": "LD",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446371",
+              "name": "Amanda Starling",
+              "position": "PTZ OP",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446383",
+              "name": "Dwayne Rocker",
+              "position": "CAM 4",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446396",
+              "name": "Todd von Waldner",
+              "position": "AFV",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446401",
+              "name": "Greg Ponder",
+              "position": "Director",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1401257677",
+              "name": "Harley McCumber",
+              "position": "FOH",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1402963911",
+              "name": "Jacob Carter",
+              "position": "CG1",
+              "status": "U",
+              "notificationsSent": false
+            }
+          ],
+          "isEmpty": false
+        },
+        "orchestra": {
+          "id": "71876",
+          "name": "Orchestra",
+          "members": [
+            {
+              "id": "1374962658",
+              "name": "Justin Fullem",
+              "position": "Clarinet",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1386553324",
+              "name": "Miken Jones",
+              "position": "Clarinet",
+              "status": "C",
+              "notificationsSent": true
+            }
+          ],
+          "isEmpty": false
+        },
+        "safety": {
+          "id": "4026892",
+          "name": "Safety",
+          "members": [],
+          "isEmpty": true
+        },
+        "additionalSeating": {
+          "id": "7184559",
+          "name": "Additional Seating",
+          "members": [],
+          "isEmpty": true
+        }
+      }
+    },
+    {
+      "id": "92561283",
+      "date": "January 3, 2027",
+      "startTime": "2027-01-03T13:15:00Z",
+      "title": "Regular Service",
+      "series": "",
+      "isComplete": false,
+      "items": [
+        {
+          "id": "1244683643",
+          "title": "Announcement Video",
+          "type": "item"
+        },
+        {
+          "id": "1244683689",
+          "title": "Pastor Greeting and Welcome",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1267012209",
+          "title": "How Great Thou Art",
+          "type": "song"
+        },
+        {
+          "id": "1267012943",
+          "title": "Goodness Of God",
+          "type": "song"
+        },
+        {
+          "id": "1244683821",
+          "title": "Pastor Led Prayer Time",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1267059893",
+          "title": "Same God",
+          "type": "song"
+        },
+        {
+          "id": "1267059606",
+          "title": "Still I Will Praise",
+          "type": "song"
+        },
+        {
+          "id": "1244683909",
+          "title": "Bumper",
+          "type": "item"
+        },
+        {
+          "id": "1244683923",
+          "title": "Sermon",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1267062385",
+          "title": "Jesus Paid it All",
+          "type": "song"
+        },
+        {
+          "id": "1244683975",
+          "title": "John Waters",
+          "type": "item",
+          "songLeader": "John Waters"
+        }
+      ],
+      "declined": [],
+      "blockouts": [
+        "Allen \"ALLEN\" Hackle",
+        "Caleb Lightsey",
+        "Jordan Fuller",
+        "Sean Bear"
+      ],
+      "teams": {
+        "vocalists": {
+          "id": "6390329",
+          "name": "Vocalists",
+          "members": [
+            {
+              "id": "1373807112",
+              "name": "Jeff Brazell",
+              "position": "RF1 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403627395",
+              "name": "Lauren Brazell",
+              "position": "RF2 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403627612",
+              "name": "Caitlin Sammons",
+              "position": "RF3 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1403627736",
+              "name": "Amber Sapp",
+              "position": "RF4 - FRONTLINE",
+              "status": "C",
+              "notificationsSent": true
+            }
+          ],
+          "isEmpty": false
+        },
+        "rhythm": {
+          "id": "2464005",
+          "name": "Rhythm",
+          "members": [
+            {
+              "id": "1398587919",
+              "name": "Karla Rocker",
+              "position": "Piano",
+              "status": "U",
+              "notificationsSent": false
+            }
+          ],
+          "isEmpty": false
+        },
+        "tech": {
+          "id": "71878",
+          "name": "Tech",
+          "members": [
+            {
+              "id": "1373807175",
+              "name": "Derrick Mathis",
+              "position": "Media Staff",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1373807224",
+              "name": "Trip McAlhany",
+              "position": "Media Staff",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1378446732",
+              "name": "James Lester",
+              "position": "LD",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446734",
+              "name": "Ed Sutcliff",
+              "position": "Director",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446737",
+              "name": "Todd von Waldner",
+              "position": "AFV",
+              "status": "U",
+              "notificationsSent": false
+            },
+            {
+              "id": "1378446739",
+              "name": "Joan Slaght",
+              "position": "CAM 4",
+              "status": "U",
+              "notificationsSent": false
+            }
+          ],
+          "isEmpty": false
+        },
+        "orchestra": {
+          "id": "71876",
+          "name": "Orchestra",
+          "members": [
+            {
+              "id": "1374962661",
+              "name": "Justin Fullem",
+              "position": "Clarinet",
+              "status": "C",
+              "notificationsSent": true
+            },
+            {
+              "id": "1397177851",
+              "name": "Joe Dodson",
+              "position": "Tuba",
+              "status": "C",
+              "notificationsSent": true
+            }
+          ],
+          "isEmpty": false
+        },
+        "safety": {
+          "id": "4026892",
+          "name": "Safety",
+          "members": [],
+          "isEmpty": true
+        },
+        "additionalSeating": {
+          "id": "7184559",
+          "name": "Additional Seating",
+          "members": [],
+          "isEmpty": true
+        }
+      }
+    },
+    {
+      "id": "92561284",
+      "date": "January 10, 2027",
+      "startTime": "2027-01-10T13:15:00Z",
+      "title": "Regular Service",
+      "series": "",
+      "isComplete": false,
+      "items": [
+        {
+          "id": "1244683635",
+          "title": "Announcement Video",
+          "type": "item"
+        },
+        {
+          "id": "1244683656",
+          "title": "Pastor Greeting and Welcome",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1263229798",
+          "title": "Baptism",
+          "type": "item"
+        },
+        {
+          "id": "1244683694",
+          "title": "Song 1",
+          "type": "item"
+        },
+        {
+          "id": "1244683726",
+          "title": "Song 2",
+          "type": "item"
+        },
+        {
+          "id": "1244683755",
+          "title": "Pastor Led Prayer Time",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1244683812",
+          "title": "Song 3",
+          "type": "item"
+        },
+        {
+          "id": "1244683850",
+          "title": "Song 4",
+          "type": "item"
+        },
+        {
+          "id": "1244683879",
+          "title": "Bumper",
+          "type": "item"
+        },
+        {
+          "id": "1244683891",
+          "title": "Sermon",
+          "type": "item",
+          "songLeader": "John Waters"
+        },
+        {
+          "id": "1244683906",
+          "title": "Song 5",
+          "type": "item",
+          "songLeader": "Jeff \"JEFF\" Brazell"
+        },
+        {
+          "id": "1244683916",
+          "title": "John Waters",
+          "type": "item",
+          "songLeader": "John Waters"
+        }
+      ],
+      "declined": [],
+      "blockouts": [
+        "Caleb Lightsey",
+        "Jordan Fuller"
+      ],
+      "teams": {
+        "vocalists": {
+          "id": "6390329",
+          "name": "Vocalists",
+          "members": [
+            {
+              "id": "1373806764",
               "name": "Jeff Brazell",
               "position": "RF1 - FRONTLINE",
               "status": "U",
@@ -433,64 +1027,72 @@
         "rhythm": {
           "id": "2464005",
           "name": "Rhythm",
-          "members": [],
-          "isEmpty": true
+          "members": [
+            {
+              "id": "1398588543",
+              "name": "Karla Rocker",
+              "position": "Piano",
+              "status": "U",
+              "notificationsSent": false
+            }
+          ],
+          "isEmpty": false
         },
         "tech": {
           "id": "71878",
           "name": "Tech",
           "members": [
             {
-              "id": "1373807059",
+              "id": "1373806787",
               "name": "Derrick Mathis",
               "position": "Media Staff",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1373807166",
+              "id": "1373806812",
               "name": "Trip McAlhany",
               "position": "Media Staff",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1378447197",
+              "id": "1378447193",
               "name": "James Lester",
               "position": "LD",
               "status": "U",
               "notificationsSent": false
             },
             {
-              "id": "1378447230",
+              "id": "1378447200",
               "name": "Justin Keith",
               "position": "Director",
               "status": "U",
               "notificationsSent": false
             },
             {
-              "id": "1378447269",
+              "id": "1378447229",
               "name": "Bo Hendrix",
               "position": "CAM 3",
               "status": "U",
               "notificationsSent": false
             },
             {
-              "id": "1378447271",
+              "id": "1378447266",
               "name": "Gilbert Groover",
               "position": "CAM 4",
               "status": "U",
               "notificationsSent": false
             },
             {
-              "id": "1378447273",
+              "id": "1378447272",
               "name": "Tommy Jordan",
               "position": "PTZ OP",
               "status": "U",
               "notificationsSent": false
             },
             {
-              "id": "1378447275",
+              "id": "1378447274",
               "name": "Todd von Waldner",
               "position": "AFV",
               "status": "U",
@@ -504,30 +1106,30 @@
           "name": "Orchestra",
           "members": [
             {
-              "id": "1374962653",
+              "id": "1374962662",
               "name": "Justin Fullem",
               "position": "Clarinet",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1382982403",
+              "id": "1382982412",
               "name": "Hank Carter",
               "position": "Trombone",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1386553314",
-              "name": "Miken Jones",
-              "position": "Clarinet",
+              "id": "1394871028",
+              "name": "Ryan Carter",
+              "position": "Trumpet",
               "status": "C",
               "notificationsSent": true
             },
             {
-              "id": "1394871024",
-              "name": "Ryan Carter",
-              "position": "Trumpet",
+              "id": "1397177853",
+              "name": "Joe Dodson",
+              "position": "Tuba",
               "status": "C",
               "notificationsSent": true
             }

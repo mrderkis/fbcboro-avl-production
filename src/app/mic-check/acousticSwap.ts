@@ -49,13 +49,40 @@ export function resolveAcousticRf(pcoRf: string | null, nameByRf: Record<string,
   const aco = isRealPerson(nameByRf['ACOUSTIC']) ? nameByRf['ACOUSTIC'] : undefined;
   if (pcoRf) {
     const vocal = nameByRf[pcoRf];
-    if (!isRealPerson(vocal)) return null;            // vacated / blank
-    if (aco && !sameFirstName(aco, vocal)) return null; // sheet: someone else on acoustic
-    return pcoRf;
+    if (isRealPerson(vocal) && (!aco || sameFirstName(aco, vocal))) return pcoRf;
+    // PCO's mic is vacated or now someone else's — look for the acoustic
+    // player on another mic instead.
   }
   if (!aco) return null;
   const hits = Object.keys(nameByRf).filter(k => /^RF\d+$/i.test(k) && sameFirstName(nameByRf[k], aco));
   return hits.length === 1 ? hits[0]! : null;
+}
+
+/**
+ * Re-check the pairing against who is ACTUALLY on each receiver right now.
+ *
+ * `whoByRf` is each card's live identity: the receiver's programmed channel
+ * name when it names a person (that's also what picks the card's photo), else
+ * the roster name. When the packs get handed out differently from the roster —
+ * Colin singing on the RF5 receiver while Ivy has RF2 — the roster pairing
+ * would move Ivy's card next to ACOUSTIC. Here the ACOUSTIC card's person is
+ * looked up among the RF cards instead; their mic wins if exactly one matches.
+ */
+export function confirmAcousticRf(rf: string | null, whoByRf: Record<string, string>): string | null {
+  const aco = whoByRf['ACOUSTIC'];
+  if (!isRealPerson(aco)) return rf;                         // no live info — trust the roster
+  if (rf && isRealPerson(whoByRf[rf]) && sameFirstName(whoByRf[rf], aco)) return rf;
+  const hits = Object.keys(whoByRf).filter(k =>
+    /^RF\d+$/i.test(k) && isRealPerson(whoByRf[k]) && sameFirstName(whoByRf[k], aco));
+  if (hits.length === 1) return hits[0]!;
+  // Ambiguous or not found: keep the roster's pick only if nobody else is on it.
+  return rf && !isRealPerson(whoByRf[rf]) ? rf : null;
+}
+
+/** A card's live identity for confirmAcousticRf: receiver name if it's a person, else roster name. */
+export function liveWho(c: { name: string; hardwareName: string; vacant?: boolean }): string {
+  if (c.vacant) return '';
+  return isRealPerson(c.hardwareName) ? c.hardwareName : c.name;
 }
 
 /**

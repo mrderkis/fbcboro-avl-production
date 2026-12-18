@@ -13,7 +13,7 @@ import { findAcousticVocalistRf, resolveAcousticRf } from '@/app/mic-check/acous
 import { readUiConfig } from '@/lib/uiConfig';
 import type { CardState } from '@/app/micboard/MicboardClient';
 import { applySheetRoster } from '@/lib/sheetRoster';
-import { readRuntime, type ArchivedItem } from '@/lib/live/runtimeStore';
+import { pushedListPlanItems, snapshotPlanItems } from '@/lib/displayPlan';
 
 const DATA_POOL_PATH = path.join(process.cwd(), 'src', 'data', 'data-pool.json');
 const IMAGES_DIR     = path.join(process.cwd(), 'public', 'images');
@@ -115,13 +115,11 @@ export default async function Monitor2Page() {
   // Live operator from data it already pulled), so this page never blocks on a
   // Planning Center round trip. Only when there's no snapshot for the current
   // plan do we fall back to fetchPlanItems (cached; empty array if PCO is down).
-  let planItems: PcoPlanItem[] = [];
-  if (pool.planId) {
-    try {
-      const runtime = await readRuntime();
-      const snapshot = runtime.plans[pool.planId]?.items ?? [];
-      planItems = snapshot.map(toPlanItem);
-    } catch { /* unreadable runtime — fall through to PCO */ }
+  // A saved console-names list on the consoles (e.g. the Christmas program)
+  // brings its own plan order — see displayPlan.ts.
+  let planItems: PcoPlanItem[] = (await pushedListPlanItems()) ?? [];
+  if (planItems.length === 0 && pool.planId) {
+    planItems = await snapshotPlanItems(pool.planId);
 
     if (planItems.length === 0) {
       try {
@@ -152,20 +150,4 @@ export default async function Monitor2Page() {
       }
     />
   );
-}
-
-/** live-runtime.json snapshot item -> the shape PlanOrderPanel renders.
- *  Snapshot items are stored in plan order, so position stands in for PCO's
- *  `sequence`; header items carry no `header` of their own. */
-function toPlanItem(item: ArchivedItem, index: number): PcoPlanItem {
-  const t = (item.itemType ?? 'item').toLowerCase();
-  const itemType: PcoPlanItem['itemType'] =
-    t === 'song' || t === 'header' || t === 'media' ? t : 'item';
-  return {
-    id:       item.id,
-    title:    item.title,
-    sequence: index + 1,
-    itemType,
-    header:   itemType === 'header' ? null : (item.header ?? null),
-  };
 }

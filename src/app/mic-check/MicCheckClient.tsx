@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import type { CardState } from '@/app/micboard/MicboardClient';
 import { loadMicBoardDataAction, loadAcousticPairingAction } from '@/app/actions/displays';
-import { applyAcousticSwap } from './acousticSwap';
+import { applyAcousticSwap, confirmAcousticRf, liveWho } from './acousticSwap';
 
 type MuteConfig = 'off' | 'rf_mute' | 'af_mute' | null;
 
@@ -127,7 +127,7 @@ export function MicCheckClient({ initialCards, ipChannelToRf, initialNameByRf, i
   // ACOUSTIC is free.
   const [nameByRf, setNameByRf] = useState<Record<string, string>>(initialNameByRf);
   // RF key of the vocalist who is also on acoustic; that mic moves next to ACOUSTIC.
-  const [acousticRf, setAcousticRf] = useState<string | null>(initialAcousticRf);
+  const [rosterAcousticRf, setAcousticRf] = useState<string | null>(initialAcousticRf);
   // rfKey → live RF telemetry (battery / signal / antenna / lifetime / frequency).
   const [telemetryByRf, setTelemetryByRf] = useState<Record<string, MicTelemetry>>(() => {
     const seed: Record<string, MicTelemetry> = {};
@@ -244,6 +244,12 @@ export function MicCheckClient({ initialCards, ipChannelToRf, initialNameByRf, i
   // their mic moved next to the ACOUSTIC card (see applyAcousticSwap). Recomputed
   // whenever the 30s assignment refresh lands, so it follows a mid-service change.
   const cardByRf = useMemo(() => Object.fromEntries(cards.map(c => [c.rfKey, c])), [cards]);
+  // Roster pick re-checked against the live receiver names (see confirmAcousticRf).
+  const acousticRf = useMemo(() => {
+    const who: Record<string, string> = {};
+    for (const c of cards) who[c.rfKey] = liveWho(c);
+    return confirmAcousticRf(rosterAcousticRf, who);
+  }, [cards, rosterAcousticRf]);
   const slots    = useMemo(
     () => applyAcousticSwap(cards.map(c => c.rfKey), acousticRf, nameByRf),
     [cards, acousticRf, nameByRf],

@@ -57,6 +57,10 @@ export function PlanOrderPanel({ initialPlanItems, initialSongAssignments }: Pro
           setPlanItems(payload.planItems);
         }
       });
+      // A console-names push switched which plan's names are on the consoles.
+      socket.on('plan:display', (payload: { planItems?: PcoPlanItem[] }) => {
+        if (Array.isArray(payload?.planItems) && payload.planItems.length > 0) setPlanItems(payload.planItems);
+      });
       cleanup = () => socket.disconnect();
     })();
     return () => cleanup?.();
